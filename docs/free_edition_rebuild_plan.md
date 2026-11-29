@@ -236,3 +236,18 @@ busy months (2017-11, 2018-02, 2018-03) and the Rio local-seller gap.
 4. **The comparison is against a build from 2026-11-26.** If AJ rebuilds the
    live schema in the meantime, re-read the baseline before comparing.
 5. Nothing in this plan writes to AJ's workspace. Step 9 reads from it only.
+
+---
+
+## Result, 2026-11-29: done
+
+This plan was carried out. Workspace `dbc-6c354b11-411a`, CLI profile `mine`, warehouse `2f1599e0de4b6e1c`.
+
+- **Step 2, the Free Edition limits.** `CREATE CATALOG` is allowed, so the catalog is `olist` and no `--catalog` flag was needed. The warehouse runs `MERGE WITH SCHEMA EVOLUTION`.
+- **Steps 3 to 5.** Catalog, schemas and volume created; 13 files uploaded; Bronze loaded with every expected count and no rescued row.
+- **Step 6, the control.** The original `main` pipeline was run first: 24 of 24 checks passed and 56 of 56 design-document numbers matched.
+- **Step 9a, the comparison.** All 21 Silver and Gold tables match AJ's live build exactly, none differ (`tools/compare_workspaces.py`).
+- **Steps 7 and 8, the branch.** `tools/run_dev_test.sh` ran three builds into `olist.analytics_dev`: 26 of 26 checks on each, the two count tables identical, inserts 99,441 then **0** then **3**, deletes 0 throughout, and the restated order updated in place with one row per `order_id`.
+- **The dashboards** were copied into the new workspace and published, reading its own tables.
+
+Nothing was written to the team workspace at any point; it was read only, for the baseline counts and the dashboard JSON.

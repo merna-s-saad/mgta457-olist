@@ -166,29 +166,41 @@ A second build must add no row and repeat no key. The counts to match are the on
 
 | Table | Rows before | Rows after | Repeated keys |
 | --- | --- | --- | --- |
-| `silver_orders` | 99,441 | | 0 |
-| `silver_order_items` | 112,650 | | 0 |
-| `silver_order_payments` | 103,883 | | 0 |
-| `silver_order_reviews` | 99,224 | | 0 |
-| `silver_customers` | 99,441 | | 0 |
-| `silver_sellers` | 3,095 | | 0 |
-| `silver_products` | 32,951 | | 0 |
-| `silver_geolocation` | 19,011 | | 0 |
-| `silver_leads` | 8,000 | | 0 |
-| `silver_closed_deals` | 842 | | 0 |
-| `silver_states` | 27 | | 0 |
-| `quarantine` (rebuilt) | 30 | | n/a |
-| `fact_orders` | 99,441 | | 0 |
-| `fact_order_items` | 112,650 | | 0 |
-| `dim_date` | 852 | | 0 |
-| `dim_state` | 27 | | 0 |
-| `dim_seller` | 3,095 | | 0 |
-| `dim_product` | 32,951 | | 0 |
-| `gold_routes` | 409 | | 0 |
-| `gold_states` | 27 | | 0 |
-| `gold_months` | 20 | | 0 |
+| `silver_orders` | 99,441 | 99,441 | 0 |
+| `silver_order_items` | 112,650 | 112,650 | 0 |
+| `silver_order_payments` | 103,883 | 103,883 | 0 |
+| `silver_order_reviews` | 99,224 | 99,224 | 0 |
+| `silver_customers` | 99,441 | 99,441 | 0 |
+| `silver_sellers` | 3,095 | 3,095 | 0 |
+| `silver_products` | 32,951 | 32,951 | 0 |
+| `silver_geolocation` | 19,011 | 19,011 | 0 |
+| `silver_leads` | 8,000 | 8,000 | 0 |
+| `silver_closed_deals` | 842 | 842 | 0 |
+| `silver_states` | 27 | 27 | 0 |
+| `quarantine` (rebuilt) | 30 | 30 | n/a |
+| `fact_orders` | 99,441 | 99,441 | 0 |
+| `fact_order_items` | 112,650 | 112,650 | 0 |
+| `dim_date` | 852 | 852 | 0 |
+| `dim_state` | 27 | 27 | 0 |
+| `dim_seller` | 3,095 | 3,095 | 0 |
+| `dim_product` | 32,951 | 32,951 | 0 |
+| `gold_routes` | 409 | 409 | 0 |
+| `gold_states` | 27 | 27 | 0 |
+| `gold_months` | 20 | 20 | 0 |
 
-**The "Rows after" column is still empty: the upserts have not been run against the warehouse yet.** Fill it from the second run of `sql/10_rerun_test.sql`, and record here that all 26 pipeline checks passed. Query 2 of that file prints the Delta history of the two fact tables: on the rerun, `numTargetRowsInserted` should read 0 and `numTargetRowsDeleted` 0 on every build, which is the same result read a second way.
+**Run on 2026-11-29, and the two builds agree on every table.** The pipeline was rebuilt from the 13 source files in a second Databricks workspace of our own (Free Edition), because the team catalog is read-only to everyone but its owner; `docs/free_edition_rebuild_plan.md` records how. Three builds were run into `olist.analytics_dev` by `tools/run_dev_test.sh`: the first created the tables, the second repeated it unchanged, and the third carried four late-arriving rows.
+
+All **26 pipeline checks passed on all three builds**, and the Delta history gives the same result a second way. On `silver_orders` and `fact_orders`:
+
+| Build | Rows inserted | Rows updated | Rows deleted |
+| --- | ---: | ---: | ---: |
+| 1, first build | 99,441 | 0 | 0 |
+| 2, same input again | **0** | 99,441 | 0 |
+| 3, with 3 new orders | **3** | 99,441 | 0 |
+
+The second build inserted nothing, which is what "adds no row" means. `numTargetRowsDeleted` is 0 everywhere: an upsert never deletes. The update count is the whole table on every build because `WHEN MATCHED THEN UPDATE SET *` carries no condition, so every matched row is rewritten whether its values changed or not; the inserted count is the one that answers the question.
+
+The third build also proved the case the rubric asks about. One order already built, `002f19a65a2ddd70a090297872e6d64e`, arrived again as delivered rather than shipped: the upsert updated it in place, leaving one row for its `order_id` in both Silver and Gold, and its promise turned from broken to kept (delivered 2018-03-25 against a promise of 2018-04-16). Six of the 56 design-document numbers differ after that build, which is correct rather than a fault: judged orders rise by exactly the 3 new orders (95,901 to 95,904), and the orders shipped but never delivered rise by 2 (1,094 to 1,096), being the 3 new ones less the one that was delivered.
 
 Check 25 of `06_checks.sql` tests the same thing on every build, over all 20 tables at once, and the gate at the end of that file stops the run if it fails. The job therefore cannot refresh a dashboard from a build whose upserts duplicated a key.
 
