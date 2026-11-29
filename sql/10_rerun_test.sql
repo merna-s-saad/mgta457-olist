@@ -3,11 +3,13 @@
 -- File:     10_rerun_test.sql
 -- Owner:    Merna
 -- Purpose:  The rerun test. Prints the row count and the key count of
---           every table the pipeline upserts, so the same file can be
+--           every Silver and Gold table, so the same file can be
 --           run before and after a second build and the two outputs
 --           compared line by line. An incremental load that works adds
 --           no row and repeats no key when it runs again on raw data
---           that has not changed.
+--           that has not changed. The tables marked (rebuilt) are
+--           replaced rather than upserted, and have to come out the
+--           same too: a rebuild on unchanged input is unchanged.
 -- Run:      Read-only, like 02_profile_bronze.sql and
 --           08_robustness.sql. Nothing here writes. Run it, run
 --           03 to 06 again, then run it a second time:
@@ -24,13 +26,15 @@
 --           "The rerun test".
 -- AI use:   Drafted with Claude (Anthropic), 2026-11-28, with the MERGE
 --           upserts of 03_silver.sql and 04_gold.sql
---           (see docs/ai_usage.md).
+--           (see docs/ai_usage.md). Revised with Claude, 2026-11-29:
+--           the four Gold tables that went back to being rebuilt are
+--           marked (rebuilt).
 --           Reviewed and understood by: TODO name
 -- ============================================================
 
 -- ------------------------------------------------------------
--- 1. One row per upserted table: how many rows it holds, how many
---    distinct keys, and the difference. Expected: repeated = 0
+-- 1. One row per Silver and Gold table: how many rows it holds, how
+--    many distinct keys, and the difference. Expected: repeated = 0
 --    everywhere, and every count the same as the run before.
 --    A row whose key part is empty is not counted among the distinct
 --    keys, so it raises repeated as a duplicate would.
@@ -82,7 +86,7 @@ FROM olist.analytics.dim_seller
 UNION ALL SELECT 'Gold', 'dim_product', COUNT(*), COUNT(DISTINCT product_id),
        COUNT(*) - COUNT(DISTINCT product_id)
 FROM olist.analytics.dim_product
-UNION ALL SELECT 'Gold', 'dim_date', COUNT(*), COUNT(DISTINCT date_key),
+UNION ALL SELECT 'Gold', 'dim_date (rebuilt)', COUNT(*), COUNT(DISTINCT date_key),
        COUNT(*) - COUNT(DISTINCT date_key)
 FROM olist.analytics.dim_date
 UNION ALL SELECT 'Gold', 'fact_orders', COUNT(*), COUNT(DISTINCT order_id),
@@ -91,13 +95,13 @@ FROM olist.analytics.fact_orders
 UNION ALL SELECT 'Gold', 'fact_order_items', COUNT(*), COUNT(DISTINCT order_id, order_item_id),
        COUNT(*) - COUNT(DISTINCT order_id, order_item_id)
 FROM olist.analytics.fact_order_items
-UNION ALL SELECT 'Gold', 'gold_months', COUNT(*), COUNT(DISTINCT month_start),
+UNION ALL SELECT 'Gold', 'gold_months (rebuilt)', COUNT(*), COUNT(DISTINCT month_start),
        COUNT(*) - COUNT(DISTINCT month_start)
 FROM olist.analytics.gold_months
-UNION ALL SELECT 'Gold', 'gold_routes', COUNT(*), COUNT(DISTINCT route),
+UNION ALL SELECT 'Gold', 'gold_routes (rebuilt)', COUNT(*), COUNT(DISTINCT route),
        COUNT(*) - COUNT(DISTINCT route)
 FROM olist.analytics.gold_routes
-UNION ALL SELECT 'Gold', 'gold_states', COUNT(*), COUNT(DISTINCT state),
+UNION ALL SELECT 'Gold', 'gold_states (rebuilt)', COUNT(*), COUNT(DISTINCT state),
        COUNT(*) - COUNT(DISTINCT state)
 FROM olist.analytics.gold_states
 ORDER BY layer DESC, table_name;

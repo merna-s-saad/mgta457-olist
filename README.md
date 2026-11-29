@@ -45,7 +45,7 @@ What `olist.analytics` holds:
 | Gold (`04_gold.sql`) | `fact_orders` (one row per order, with a flag for reviews whose text says the parcel was late or missing), `fact_order_items` (one row per item line), `dim_date`, `dim_state`, `dim_seller`, `dim_product`; `gold_months` (busy-month rule), `gold_routes` (ranked routes and fix type), `gold_states` (population measures); 9 primary and 15 foreign keys declared in Unity Catalog |
 | Metric view (`05_metric_view.sql`) | `delivery_metrics`: every rate a dashboard filter recalculates |
 | Dashboard views (`07_dashboard_views.sql`) | `route_list`, `state_view`, `region_fairness`, `deliveries_per_month`, `quarantine_summary` |
-| Checks (`06_checks.sql`) | `pipeline_checks` (25 checks; every row should say PASS, and the file's last statement fails the run if one does not), `silver_rule_counts` (rows each rule touched, for the trust page), `design_doc_numbers` (the design document's results recomputed from Gold) |
+| Checks (`06_checks.sql`) | `pipeline_checks` (26 checks; every row should say PASS, and the file's last statement fails the run if one does not), `silver_rule_counts` (rows each rule touched, for the trust page), `design_doc_numbers` (the design document's results recomputed from Gold) |
 | Upsert sources (`03` and `04`) | One `src_` view per Silver and Gold table, holding the rows that table should contain after the build. The `CREATE TABLE IF NOT EXISTS` and the `MERGE INTO` both read it, so each table's SELECT is written once. They are build scaffolding, not something a dashboard reads |
 
 ## Documents and how they are built
@@ -188,7 +188,7 @@ A second build must add no row and repeat no key. The counts to match are the on
 | `gold_states` | 27 | | 0 |
 | `gold_months` | 20 | | 0 |
 
-**The "Rows after" column is still empty: the upserts have not been run against the warehouse yet.** Fill it from the second run of `sql/10_rerun_test.sql`, and record here that all 25 pipeline checks passed. Query 2 of that file prints the Delta history of the two fact tables: on the rerun, `numTargetRowsInserted` should read 0 and `numTargetRowsDeleted` 0 on every build, which is the same result read a second way.
+**The "Rows after" column is still empty: the upserts have not been run against the warehouse yet.** Fill it from the second run of `sql/10_rerun_test.sql`, and record here that all 26 pipeline checks passed. Query 2 of that file prints the Delta history of the two fact tables: on the rerun, `numTargetRowsInserted` should read 0 and `numTargetRowsDeleted` 0 on every build, which is the same result read a second way.
 
 Check 25 of `06_checks.sql` tests the same thing on every build, over all 20 tables at once, and the gate at the end of that file stops the run if it fails. The job therefore cannot refresh a dashboard from a build whose upserts duplicated a key.
 

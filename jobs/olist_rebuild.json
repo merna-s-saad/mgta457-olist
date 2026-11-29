@@ -28,7 +28,7 @@
     },
     {
       "task_key": "checks_and_gate",
-      "description": "06_checks.sql: the 25 pipeline checks, the rule counts and the design-document numbers; fails unless every check is PASS.",
+      "description": "06_checks.sql: the 26 pipeline checks, the rule counts and the design-document numbers; fails unless every check is PASS.",
       "depends_on": [{"task_key": "metric_view"}],
       "sql_task": {"file": {"path": "${FOLDER}/06_checks.sql", "source": "WORKSPACE"}, "warehouse_id": "${WAREHOUSE}"},
       "timeout_seconds": 3600

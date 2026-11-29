@@ -12,10 +12,11 @@
 --             gold_routes   ranked routes with their fix type
 --             gold_states   population-based measures by state
 --           Section 10 declares the primary and foreign keys.
--- Run:      After 03_silver.sql. Creates each Gold table on the first
---           run, then upserts it by its key on every run after that.
---           Safe to rerun: a rerun updates the rows it already wrote
---           and inserts only what is new, so it adds no duplicate.
+-- Run:      After 03_silver.sql. The five tables at the order and
+--           entity grain are created on the first run and upserted by
+--           their key on every run after that; the four whose every row
+--           is recalculated anyway are rebuilt. Safe to rerun either
+--           way: a rerun adds no duplicate.
 --           Then 05_metric_view.sql and 06_checks.sql.
 -- AI use:   Drafted with Claude (Anthropic), 2026-11-24. Every
 --           definition was tested against the numbers in
@@ -28,7 +29,11 @@
 --           says the parcel was late, slow or missing. Revised with
 --           Claude, 2026-11-28: every Gold table is upserted with MERGE
 --           instead of rebuilt, and section 10 drops each key before it
---           declares it, because a table is no longer replaced.
+--           declares it, because a table is no longer replaced. Revised
+--           with Claude, 2026-11-29: gold_months, gold_routes,
+--           gold_states and dim_date went back to being rebuilt, the
+--           upserts carry WITH SCHEMA EVOLUTION, and gold_routes leaves
+--           out an order with no route (see docs/ai_usage.md).
 --           Reviewed and understood by: TODO name
 -- ============================================================
 
@@ -49,37 +54,58 @@
 --                 items all come from one seller (rule 13).
 
 -- ------------------------------------------------------------
--- How each Gold table is built (an incremental load, not a rebuild)
+-- Which Gold tables are upserted, and which are rebuilt
 --
--- The same three steps as in 03_silver.sql, which explains them in
--- full: a src_<table> view holds the SELECT once, a CREATE TABLE IF
--- NOT EXISTS creates the table empty on the first build only, and a
--- MERGE INTO upserts it on every build, keyed on its natural key.
+-- Upserted (5), by the three steps 03_silver.sql explains in full: a
+-- src_<table> view holds the SELECT once, a CREATE TABLE IF NOT EXISTS
+-- creates the table empty on the first build only, and a MERGE upserts
+-- it on every build, keyed on its natural key.
 --
--- The three rule tables are recalculated over the whole fact table on
--- every build, as they always were: a month, a route or a state whose
--- orders changed is matched and updated, and one that appears for the
--- first time is inserted. gold_routes ranks every route against every
--- other, so excess_rank is correct for all of them after each upsert.
+--   dim_state, dim_seller, dim_product   one row per real thing
+--   fact_orders, fact_order_items        one row per order, per line
 --
--- If you change a definition in this file, the rows written under the
--- old definition stay behind, because an upsert never deletes. Checks
--- 10 and 11 of 06_checks.sql fail when that happens (Gold no longer
--- matches Silver row for row). Reset the tables once, then run this
--- file again:
+-- These hold history worth keeping: an order already written should be
+-- updated in place when its delivery is recorded, not rewritten from
+-- scratch. That is what the incremental load is for.
 --
---   DROP TABLE IF EXISTS olist.analytics.gold_states;
---   DROP TABLE IF EXISTS olist.analytics.gold_routes;
---   DROP TABLE IF EXISTS olist.analytics.gold_months;
+-- Rebuilt (4), with CREATE OR REPLACE TABLE as before:
+--
+--   gold_months, gold_routes, gold_states, dim_date
+--
+-- Every row of these is recalculated over the whole fact table on every
+-- build anyway: the busy-month rule takes a median over all months,
+-- excess_rank ranks all routes against each other, the share_ columns
+-- divide by a total over all states, and dim_date is a generated
+-- calendar. A MERGE would rewrite all of them and buy nothing, while
+-- adding one risk: an upsert never deletes, so a month, route or state
+-- whose last order left the data would linger for ever. Rebuilding
+-- them keeps the three rule tables honest and is why checks 10, 11 and
+-- 20 can still be trusted.
+--
+-- Changing a definition on an UPSERTED table leaves the rows written
+-- under the old definition behind. Checks 10 and 11 of 06_checks.sql
+-- fail when that happens (Gold no longer matches Silver row for row).
+-- Reset those five once, then run this file again:
+--
 --   DROP TABLE IF EXISTS olist.analytics.fact_order_items;
 --   DROP TABLE IF EXISTS olist.analytics.fact_orders;
---   DROP TABLE IF EXISTS olist.analytics.dim_date;
 --   DROP TABLE IF EXISTS olist.analytics.dim_product;
 --   DROP TABLE IF EXISTS olist.analytics.dim_seller;
 --   DROP TABLE IF EXISTS olist.analytics.dim_state;
 --
 -- Drop them in that order: a table that another table's foreign key
--- points at cannot be dropped while the key is declared.
+-- points at cannot be dropped while the key is declared. The four
+-- rebuilt tables need no reset; they are replaced on the next run.
+--
+-- ADDING A COLUMN to an upserted table's SELECT used to break the next
+-- build outright: CREATE TABLE IF NOT EXISTS does not alter a table
+-- that already exists, so the MERGE's UPDATE SET * found a column in
+-- the source that the target did not have, and failed. Every MERGE
+-- below therefore says MERGE WITH SCHEMA EVOLUTION, which adds the new
+-- column to the table instead. Check 26 of 06_checks.sql reports any
+-- column that is in one and not the other, so a column REMOVED from a
+-- SELECT (which schema evolution leaves in place, holding its old
+-- values) is still caught rather than quietly kept.
 -- ------------------------------------------------------------
 
 -- ------------------------------------------------------------
@@ -107,7 +133,7 @@ CREATE TABLE IF NOT EXISTS olist.analytics.dim_state
 COMMENT 'Gold dimension. One row per Brazilian state: name, region, area (Southeast split into Rio and the rest) and 2018 IBGE population.'
 AS SELECT * FROM olist.analytics.src_dim_state WHERE false;
 
-MERGE INTO olist.analytics.dim_state AS t
+MERGE WITH SCHEMA EVOLUTION INTO olist.analytics.dim_state AS t
 USING olist.analytics.src_dim_state AS s
   ON t.state = s.state
 WHEN MATCHED THEN UPDATE SET *
@@ -137,7 +163,7 @@ CREATE TABLE IF NOT EXISTS olist.analytics.dim_seller
 COMMENT 'Gold dimension. One row per seller: state, city, and the funnel channel and segment for sellers who came through the marketing funnel.'
 AS SELECT * FROM olist.analytics.src_dim_seller WHERE false;
 
-MERGE INTO olist.analytics.dim_seller AS t
+MERGE WITH SCHEMA EVOLUTION INTO olist.analytics.dim_seller AS t
 USING olist.analytics.src_dim_seller AS s
   ON t.seller_id = s.seller_id
 WHEN MATCHED THEN UPDATE SET *
@@ -156,7 +182,7 @@ CREATE TABLE IF NOT EXISTS olist.analytics.dim_product
 COMMENT 'Gold dimension. One row per product, with its category in English (Portuguese when no translation exists, unknown when blank).'
 AS SELECT * FROM olist.analytics.src_dim_product WHERE false;
 
-MERGE INTO olist.analytics.dim_product AS t
+MERGE WITH SCHEMA EVOLUTION INTO olist.analytics.dim_product AS t
 USING olist.analytics.src_dim_product AS s
   ON t.product_id = s.product_id
 WHEN MATCHED THEN UPDATE SET *
@@ -192,7 +218,7 @@ CREATE TABLE IF NOT EXISTS olist.analytics.fact_order_items
 COMMENT 'Gold fact. One row per item line (order_id + order_item_id): product, seller, price, freight and the seller''s deadline to hand the item to the carrier.'
 AS SELECT * FROM olist.analytics.src_fact_order_items WHERE false;
 
-MERGE INTO olist.analytics.fact_order_items AS t
+MERGE WITH SCHEMA EVOLUTION INTO olist.analytics.fact_order_items AS t
 USING olist.analytics.src_fact_order_items AS s
   ON t.order_id = s.order_id AND t.order_item_id = s.order_item_id
 WHEN MATCHED THEN UPDATE SET *
@@ -412,7 +438,7 @@ AS SELECT * FROM olist.analytics.src_fact_orders WHERE false;
 -- and updated: its delivery date, its days, its bucket and is_broken are
 -- all recalculated from what Silver now holds. That is the case the
 -- rubric calls a late or updated row.
-MERGE INTO olist.analytics.fact_orders AS t
+MERGE WITH SCHEMA EVOLUTION INTO olist.analytics.fact_orders AS t
 USING olist.analytics.src_fact_orders AS s
   ON t.order_id = s.order_id
 WHEN MATCHED THEN UPDATE SET *
@@ -427,8 +453,12 @@ WHEN NOT MATCHED THEN INSERT *;
 --    We found these months by looking at the same data, so the rule
 --    has to be judged again on new months (design doc, limits).
 -- ------------------------------------------------------------
-CREATE OR REPLACE VIEW olist.analytics.src_gold_months
-COMMENT 'Source of the gold_months upsert: one row per purchase month, as it should stand after this build.'
+-- Rebuilt, not upserted: every row is recalculated over the whole fact
+-- table anyway (the median is taken over every month), so a MERGE would
+-- rewrite all of them and only add the risk that a month which stopped
+-- existing stayed behind. See "Which tables are upserted" at the top.
+CREATE OR REPLACE TABLE olist.analytics.gold_months
+COMMENT 'Gold. One row per purchase month, Jan 2017 to Aug 2018: judged orders, broken promises, rate, the median month and the busy-month flag.'
 AS
 WITH m AS (
   SELECT
@@ -447,24 +477,14 @@ SELECT
   m.broken_rate >= 2 * med.median_rate AS is_busy_month
 FROM m CROSS JOIN med;
 
-CREATE TABLE IF NOT EXISTS olist.analytics.gold_months
-COMMENT 'Gold. One row per purchase month, Jan 2017 to Aug 2018: judged orders, broken promises, rate, the median month and the busy-month flag.'
-AS SELECT * FROM olist.analytics.src_gold_months WHERE false;
-
--- The median is taken over every month again, so a new month can change
--- which of the earlier months count as busy. Every month is matched and
--- updated, not only the new one.
-MERGE INTO olist.analytics.gold_months AS t
-USING olist.analytics.src_gold_months AS s
-  ON t.month_start = s.month_start
-WHEN MATCHED THEN UPDATE SET *
-WHEN NOT MATCHED THEN INSERT *;
-
 -- ------------------------------------------------------------
 -- 7. dim_date: one row per day from 2016-09-01 to 2018-12-31.
+--    Rebuilt, not upserted: it is a generated calendar, and its
+--    is_busy_month comes from gold_months, which every build
+--    recalculates in full.
 -- ------------------------------------------------------------
-CREATE OR REPLACE VIEW olist.analytics.src_dim_date
-COMMENT 'Source of the dim_date upsert: one row per day, as it should stand after this build.'
+CREATE OR REPLACE TABLE olist.analytics.dim_date
+COMMENT 'Gold dimension. One row per day, September 2016 to December 2018, with month, year and the busy-month flag from gold_months.'
 AS
 SELECT
   d                                          AS date_key,
@@ -478,18 +498,6 @@ SELECT
 FROM (SELECT explode(sequence(DATE '2016-09-01', DATE '2018-12-31', INTERVAL 1 DAY)) AS d) AS days
 LEFT JOIN olist.analytics.gold_months AS g
   ON g.month_start = CAST(date_trunc('month', d) AS DATE);
-
-CREATE TABLE IF NOT EXISTS olist.analytics.dim_date
-COMMENT 'Gold dimension. One row per day, September 2016 to December 2018, with month, year and the busy-month flag from gold_months.'
-AS SELECT * FROM olist.analytics.src_dim_date WHERE false;
-
--- Every day is matched and updated, so a month that stopped being busy
--- carries the new flag on each of its days.
-MERGE INTO olist.analytics.dim_date AS t
-USING olist.analytics.src_dim_date AS s
-  ON t.date_key = s.date_key
-WHEN MATCHED THEN UPDATE SET *
-WHEN NOT MATCHED THEN INSERT *;
 
 -- ------------------------------------------------------------
 -- 8. gold_routes: one row per route, ranked by excess broken
@@ -516,14 +524,23 @@ WHEN NOT MATCHED THEN INSERT *;
 --    The fix type compares busy months with the rest of the year, so
 --    it ignores the dashboard's month filter (design doc, filters).
 -- ------------------------------------------------------------
-CREATE OR REPLACE VIEW olist.analytics.src_gold_routes
-COMMENT 'Source of the gold_routes upsert: one row per route, as it should stand after this build.'
+-- Rebuilt, not upserted: excess_rank ranks every route against every
+-- other, so a build rewrites all of them regardless, and a route whose
+-- last order left the data has to disappear rather than linger.
+CREATE OR REPLACE TABLE olist.analytics.gold_routes
+COMMENT 'Gold. One row per route (seller state > customer state, single-seller orders): orders, broken rate, margin, excess broken promises, rank and fix type.'
 AS
 WITH o AS (
   SELECT f.route, f.seller_state, f.customer_state, f.is_broken, d.is_busy_month
   FROM olist.analytics.fact_orders AS f
   JOIN olist.analytics.dim_date AS d ON d.date_key = f.purchase_date
-  WHERE f.is_judged AND f.seller_count = 1
+  -- route is concat(seller_state, ' > ', customer_state), and concat
+  -- returns NULL if either side is NULL, so an order whose seller has no
+  -- state would group into a single nameless route. route is this
+  -- table's primary key and section 10 sets it NOT NULL, which would
+  -- fail the whole build on such a row. There are none today (0 of
+  -- 94,684 judged single-seller orders), so this keeps it that way.
+  WHERE f.is_judged AND f.seller_count = 1 AND f.route IS NOT NULL
 ),
 national AS (
   SELECT
@@ -590,19 +607,6 @@ SELECT
 FROM labeled AS l
 JOIN olist.analytics.dim_state AS cs ON cs.state = l.customer_state;
 
-CREATE TABLE IF NOT EXISTS olist.analytics.gold_routes
-COMMENT 'Gold. One row per route (seller state > customer state, single-seller orders): orders, broken rate, margin, excess broken promises, rank and fix type.'
-AS SELECT * FROM olist.analytics.src_gold_routes WHERE false;
-
--- excess_rank ranks every route against every other, so each build
--- updates the rank of all of them, not only of the routes that gained
--- orders. Check 20 tests that the routes still add up to fact_orders.
-MERGE INTO olist.analytics.gold_routes AS t
-USING olist.analytics.src_gold_routes AS s
-  ON t.route = s.route
-WHEN MATCHED THEN UPDATE SET *
-WHEN NOT MATCHED THEN INSERT *;
-
 -- ------------------------------------------------------------
 -- 9. gold_states: one row per customer state, for Dashboard 3.
 --    Demand measures use every order bought in the 12 months to
@@ -616,8 +620,10 @@ WHEN NOT MATCHED THEN INSERT *;
 --      funnel seller   came through the marketing funnel and sold at
 --                      least one order (380 of the 842 deals)
 -- ------------------------------------------------------------
-CREATE OR REPLACE VIEW olist.analytics.src_gold_states
-COMMENT 'Source of the gold_states upsert: one row per state, as it should stand after this build.'
+-- Rebuilt, not upserted: the three share_ columns divide by a total
+-- taken over every state, so all 27 rows change on every build anyway.
+CREATE OR REPLACE TABLE olist.analytics.gold_states
+COMMENT 'Gold. One row per state: 12-month orders per 100,000 residents, active sellers per million, share of single-seller orders from another state, broken rate, and shares of orders, sellers and funnel recruits.'
 AS
 WITH last12 AS (
   SELECT * FROM olist.analytics.fact_orders
@@ -670,18 +676,6 @@ LEFT JOIN active        AS a  ON a.state  = st.state
 LEFT JOIN window_orders AS w  ON w.state  = st.state
 LEFT JOIN all_sellers   AS s  ON s.state  = st.state
 LEFT JOIN funnel        AS fu ON fu.state = st.state;
-
-CREATE TABLE IF NOT EXISTS olist.analytics.gold_states
-COMMENT 'Gold. One row per state: 12-month orders per 100,000 residents, active sellers per million, share of single-seller orders from another state, broken rate, and shares of orders, sellers and funnel recruits.'
-AS SELECT * FROM olist.analytics.src_gold_states WHERE false;
-
--- The three share_ columns divide by a total taken over every state, so
--- each build updates all 27 rows.
-MERGE INTO olist.analytics.gold_states AS t
-USING olist.analytics.src_gold_states AS s
-  ON t.state = s.state
-WHEN MATCHED THEN UPDATE SET *
-WHEN NOT MATCHED THEN INSERT *;
 
 -- ------------------------------------------------------------
 -- 10. Keys: the star schema, declared in Unity Catalog, so that

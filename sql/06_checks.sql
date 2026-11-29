@@ -27,6 +27,11 @@
 --           and the gate (section 4) was added. Revised with Claude,
 --           2026-11-28: check 25 added, which fails if any Silver or
 --           Gold key is repeated after the MERGE upserts of 03 and 04.
+--           Revised with Claude, 2026-11-29: check 26 added, which
+--           names any column that is in an upserted table but not in
+--           its source view, or the other way round, so a column
+--           dropped from a SELECT cannot be left behind by schema
+--           evolution (see docs/ai_usage.md).
 --           Reviewed and understood by: TODO name
 -- ============================================================
 
@@ -368,7 +373,10 @@ JOIN olist.raw.orders r ON r.order_id = f.order_id
 UNION ALL
 -- 25. The upserts of 03_silver.sql and 04_gold.sql added no duplicate:
 --     every Silver and Gold table still holds one row per key after its
---     MERGE. This is the check the incremental build needs. A merge on
+--     MERGE. The four rebuilt tables (gold_months, gold_routes,
+--     gold_states, dim_date) are listed too: one row per key is their
+--     invariant as well, and the primary keys of section 10 rest on it.
+--     This is the check the incremental build needs. A merge on
 --     the wrong key, or a second run that inserted instead of matching,
 --     shows up here as a repeated key, on whichever table it happened.
 --     A key part that is empty is counted as repeated too: COUNT(DISTINCT
@@ -422,7 +430,51 @@ FROM (
   UNION ALL SELECT 'gold_routes', COUNT(*) - COUNT(DISTINCT route)
   FROM olist.analytics.gold_routes
   UNION ALL SELECT 'gold_states', COUNT(*) - COUNT(DISTINCT state)
-  FROM olist.analytics.gold_states);
+  FROM olist.analytics.gold_states)
+
+UNION ALL
+-- 26. Every upserted table holds exactly the columns of its source
+--     view. This is the other half of WITH SCHEMA EVOLUTION. Adding a
+--     column to a SELECT in 03 or 04 is now carried into the table by
+--     the MERGE, which is what we want; REMOVING one is not, because
+--     schema evolution leaves the column in the table holding the
+--     values the old definition wrote, where it would go on feeding
+--     dashboards and the metric view unnoticed. Either direction shows
+--     up here, named column by column.
+--
+--     Only the upserted tables have a src_ view, so the four rebuilt
+--     ones (gold_months, gold_routes, gold_states, dim_date) are not
+--     listed: CREATE OR REPLACE gives them their columns afresh every
+--     build and they cannot drift.
+SELECT 26, 'every upserted table holds exactly the columns of its source view',
+  CASE WHEN COUNT(*) = 0 THEN 'PASS' ELSE 'FAIL' END,
+  concat(COUNT(*), ' column differences: ',
+         COALESCE(NULLIF(concat_ws(', ', array_sort(collect_list(concat(tbl, '.', col, ' ', side)))), ''),
+                  'none'))
+FROM (
+  -- in the view, missing from the table: a column added to a SELECT
+  -- that the MERGE has not carried over yet
+  SELECT substr(v.table_name, 5) AS tbl, v.column_name AS col, 'only in the view' AS side
+  FROM (SELECT table_name, column_name FROM olist.information_schema.columns
+        WHERE table_schema = 'analytics' AND startswith(table_name, 'src_')) AS v
+  LEFT ANTI JOIN (SELECT table_name, column_name FROM olist.information_schema.columns
+                  WHERE table_schema = 'analytics') AS t
+    ON t.table_name = substr(v.table_name, 5) AND t.column_name = v.column_name
+
+  UNION ALL
+  -- in the table, gone from the view: a column dropped from a SELECT
+  -- that schema evolution left behind with its old values
+  SELECT t2.table_name, t2.column_name, 'only in the table'
+  FROM (SELECT c.table_name, c.column_name
+        FROM olist.information_schema.columns AS c
+        JOIN (SELECT DISTINCT substr(table_name, 5) AS base
+              FROM olist.information_schema.columns
+              WHERE table_schema = 'analytics' AND startswith(table_name, 'src_')) AS b
+          ON b.base = c.table_name
+        WHERE c.table_schema = 'analytics') AS t2
+  LEFT ANTI JOIN (SELECT table_name, column_name FROM olist.information_schema.columns
+                  WHERE table_schema = 'analytics' AND startswith(table_name, 'src_')) AS v2
+    ON v2.table_name = concat('src_', t2.table_name) AND v2.column_name = t2.column_name);
 
 SELECT * FROM olist.analytics.pipeline_checks ORDER BY check_no;
 

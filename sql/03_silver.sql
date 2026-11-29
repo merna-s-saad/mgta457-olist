@@ -60,10 +60,21 @@
 --   CREATE TABLE IF NOT EXISTS ... AS SELECT * FROM src_<table> WHERE false
 --                 the first build only: it creates the table empty,
 --                 with the view's columns. A later build does nothing.
---   MERGE INTO ... USING src_<table> ON <the table's natural key>
+--   MERGE WITH SCHEMA EVOLUTION INTO ... USING src_<table>
+--       ON <the table's natural key>
 --                 every build: a row whose key is already in the table
 --                 is updated, so a late or corrected row is picked up;
 --                 a row whose key is new is inserted.
+--
+-- WITH SCHEMA EVOLUTION is what lets a column be added to a SELECT
+-- above. CREATE TABLE IF NOT EXISTS does not alter a table that already
+-- exists, so without it the MERGE's UPDATE SET * would find a column in
+-- the source that the target does not have, and the build would fail
+-- outright on the next run after any such edit. With it, the column is
+-- added to the table instead. A column REMOVED from a SELECT is the
+-- other half of the problem: schema evolution leaves it in the table
+-- holding its old values, so check 26 of 06_checks.sql reports any
+-- column that is in the table and not the view, or the other way round.
 --
 -- Why upserts and not CREATE OR REPLACE: the build no longer rewrites
 -- every row it has already written, so new orders loaded into olist.raw
@@ -138,7 +149,7 @@ CREATE TABLE IF NOT EXISTS olist.analytics.silver_states
 COMMENT 'Silver. One row per Brazilian state: IBGE code, two-letter abbreviation, name, region and 2018 population.'
 AS SELECT * FROM olist.analytics.src_silver_states WHERE false;
 
-MERGE INTO olist.analytics.silver_states AS t
+MERGE WITH SCHEMA EVOLUTION INTO olist.analytics.silver_states AS t
 USING olist.analytics.src_silver_states AS s
   ON t.state = s.state
 WHEN MATCHED THEN UPDATE SET *
@@ -186,7 +197,7 @@ AS SELECT * FROM olist.analytics.src_silver_geolocation WHERE false;
 
 -- A prefix that gains a point updates in place: distinct_points and the
 -- two averages are recalculated over every point the prefix now has.
-MERGE INTO olist.analytics.silver_geolocation AS t
+MERGE WITH SCHEMA EVOLUTION INTO olist.analytics.silver_geolocation AS t
 USING olist.analytics.src_silver_geolocation AS s
   ON t.zip_prefix = s.zip_prefix
 WHEN MATCHED THEN UPDATE SET *
@@ -227,7 +238,7 @@ CREATE TABLE IF NOT EXISTS olist.analytics.silver_customers
 COMMENT 'Silver. One row per customer_id (a customer record on one order); customer_unique_id is the person.'
 AS SELECT * FROM olist.analytics.src_silver_customers WHERE false;
 
-MERGE INTO olist.analytics.silver_customers AS t
+MERGE WITH SCHEMA EVOLUTION INTO olist.analytics.silver_customers AS t
 USING olist.analytics.src_silver_customers AS s
   ON t.customer_id = s.customer_id
 WHEN MATCHED THEN UPDATE SET *
@@ -257,7 +268,7 @@ CREATE TABLE IF NOT EXISTS olist.analytics.silver_sellers
 COMMENT 'Silver. One row per seller.'
 AS SELECT * FROM olist.analytics.src_silver_sellers WHERE false;
 
-MERGE INTO olist.analytics.silver_sellers AS t
+MERGE WITH SCHEMA EVOLUTION INTO olist.analytics.silver_sellers AS t
 USING olist.analytics.src_silver_sellers AS s
   ON t.seller_id = s.seller_id
 WHEN MATCHED THEN UPDATE SET *
@@ -293,7 +304,7 @@ CREATE TABLE IF NOT EXISTS olist.analytics.silver_products
 COMMENT 'Silver. One row per product, with its category in Portuguese and English.'
 AS SELECT * FROM olist.analytics.src_silver_products WHERE false;
 
-MERGE INTO olist.analytics.silver_products AS t
+MERGE WITH SCHEMA EVOLUTION INTO olist.analytics.silver_products AS t
 USING olist.analytics.src_silver_products AS s
   ON t.product_id = s.product_id
 WHEN MATCHED THEN UPDATE SET *
@@ -370,7 +381,7 @@ AS SELECT * FROM olist.analytics.src_silver_orders WHERE false;
 
 -- An order whose delivery date arrives in a later load updates in place,
 -- so its flags and its delivery time are the current ones.
-MERGE INTO olist.analytics.silver_orders AS t
+MERGE WITH SCHEMA EVOLUTION INTO olist.analytics.silver_orders AS t
 USING olist.analytics.src_silver_orders AS s
   ON t.order_id = s.order_id
 WHEN MATCHED THEN UPDATE SET *
@@ -426,7 +437,7 @@ AS SELECT * FROM olist.analytics.src_silver_order_items WHERE false;
 -- key part that is empty matches no row here, so such a line would be
 -- inserted again on every build. Check 7 and check 25 of 06_checks.sql
 -- both fail if that ever happens.
-MERGE INTO olist.analytics.silver_order_items AS t
+MERGE WITH SCHEMA EVOLUTION INTO olist.analytics.silver_order_items AS t
 USING olist.analytics.src_silver_order_items AS s
   ON t.order_id = s.order_id AND t.order_item_id = s.order_item_id
 WHEN MATCHED THEN UPDATE SET *
@@ -469,7 +480,7 @@ AS SELECT * FROM olist.analytics.src_silver_order_payments WHERE false;
 
 -- As for the item lines: an unreadable payment_sequential has no rule of
 -- its own, and checks 7 and 25 catch it if one ever appears.
-MERGE INTO olist.analytics.silver_order_payments AS t
+MERGE WITH SCHEMA EVOLUTION INTO olist.analytics.silver_order_payments AS t
 USING olist.analytics.src_silver_order_payments AS s
   ON t.order_id = s.order_id AND t.payment_sequential = s.payment_sequential
 WHEN MATCHED THEN UPDATE SET *
@@ -523,7 +534,7 @@ AS SELECT * FROM olist.analytics.src_silver_order_reviews WHERE false;
 -- has, so a newer review arriving in a later load moves the mark: the
 -- older review is matched and updated to false, the new one is inserted
 -- as true. Check 8 tests that exactly one review per order carries it.
-MERGE INTO olist.analytics.silver_order_reviews AS t
+MERGE WITH SCHEMA EVOLUTION INTO olist.analytics.silver_order_reviews AS t
 USING olist.analytics.src_silver_order_reviews AS s
   ON t.review_id = s.review_id AND t.order_id = s.order_id
 WHEN MATCHED THEN UPDATE SET *
@@ -547,7 +558,7 @@ CREATE TABLE IF NOT EXISTS olist.analytics.silver_leads
 COMMENT 'Silver. One row per seller who asked to join Olist (marketing-qualified lead), with the channel they came from.'
 AS SELECT * FROM olist.analytics.src_silver_leads WHERE false;
 
-MERGE INTO olist.analytics.silver_leads AS t
+MERGE WITH SCHEMA EVOLUTION INTO olist.analytics.silver_leads AS t
 USING olist.analytics.src_silver_leads AS s
   ON t.mql_id = s.mql_id
 WHEN MATCHED THEN UPDATE SET *
@@ -583,7 +594,7 @@ AS SELECT * FROM olist.analytics.src_silver_closed_deals WHERE false;
 -- A deal seller whose first order arrives in a later load is matched and
 -- updated, so flag_no_orders_in_data turns false. Keyed on mql_id: the
 -- deal is one lead signing up, and a seller can hold more than one.
-MERGE INTO olist.analytics.silver_closed_deals AS t
+MERGE WITH SCHEMA EVOLUTION INTO olist.analytics.silver_closed_deals AS t
 USING olist.analytics.src_silver_closed_deals AS s
   ON t.mql_id = s.mql_id
 WHEN MATCHED THEN UPDATE SET *

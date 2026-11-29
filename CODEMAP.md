@@ -35,7 +35,7 @@ There is no application to build and no server to start.
 | `sql/03_silver.sql` | 639 | Silver. 31 cleaning rules, 11 tables, 1 quarantine |
 | `sql/04_gold.sql` | 774 | Gold. 2 facts, 4 dimensions, 3 rule tables; section 10 declares 9 PK + 15 FK |
 | `sql/05_metric_view.sql` | 238 | `delivery_metrics`, the measures the dashboards call |
-| `sql/06_checks.sql` | 763 | 25 pipeline checks, rule counts, 56 design-doc numbers, and the gate |
+| `sql/06_checks.sql` | 806 | 26 pipeline checks, rule counts, 56 design-doc numbers, and the gate |
 | `sql/07_dashboard_views.sql` | 108 | Five display views so dashboards do no arithmetic |
 | `sql/08_robustness.sql` | 159 | Read-only. Sensitivity adjustments, not claimed in the deck |
 | `sql/09_alert_sp_rj.sql` | 47 | The São Paulo → Rio alert query |
@@ -52,19 +52,31 @@ There is no application to build and no server to start.
 
 ## How the Silver/Gold build works now (the `merge-upserts` branch)
 
-Each of the 20 Silver and Gold tables is built with three statements:
+**16 tables are upserted** — all 11 Silver, plus `dim_state`, `dim_seller`,
+`dim_product`, `fact_orders`, `fact_order_items` — with three statements each:
 
 ```
 CREATE OR REPLACE VIEW  olist.analytics.src_<table>   -- the SELECT, held once
 CREATE TABLE IF NOT EXISTS olist.analytics.<table>    -- first build only, empty
 AS SELECT * FROM src_<table> WHERE false
-MERGE INTO <table> USING src_<table> ON <natural key> -- every build
+MERGE WITH SCHEMA EVOLUTION INTO <table>              -- every build
+  USING src_<table> ON <natural key>
   WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *
 ```
 
-`quarantine` is the one table still rebuilt: it has no key of its own.
-An upsert **never deletes**, so changing a rule leaves rows written under the old
-rule behind; both SQL files carry a `DROP TABLE` reset list for that case.
+`WITH SCHEMA EVOLUTION` is required: `CREATE TABLE IF NOT EXISTS` never alters an
+existing table, so adding a column to a SELECT would otherwise fail the next build.
+Check 26 catches the reverse — a column dropped from a SELECT that evolution left
+behind in the table.
+
+**5 tables are rebuilt** with `CREATE OR REPLACE TABLE`: `gold_months`,
+`gold_routes`, `gold_states`, `dim_date` (every row is recalculated over the whole
+fact table on each build anyway, and an upsert would let a vanished month/route/
+state linger), plus `quarantine` (no key of its own).
+
+An upsert **never deletes**, so changing a rule or definition leaves rows written
+under the old one behind; `03_silver.sql` and `04_gold.sql` each carry a
+`DROP TABLE` reset list for the upserted tables only.
 
 ## Tooling
 
