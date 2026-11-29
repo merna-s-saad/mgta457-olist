@@ -40,12 +40,20 @@ Reads are never refused, because every dev build has to read olist.raw. This is
 what keeps a test run off the live tables.
 """
 import json
+import os
 import re
 import subprocess
 import sys
 import time
 
-WH = "667de8a20d9687ca"; PROFILE = "chord"
+# Our workspace's warehouse and CLI profile. Both are overridable by environment
+# variable so the same scripts run against a second workspace (for example a Free
+# Edition one, rebuilding from the same files to compare against this one) without
+# editing anything:
+#
+#   DBX_WAREHOUSE=<id> DBX_PROFILE=<name> python3 tools/run_dbx.py ...
+WH = os.environ.get("DBX_WAREHOUSE", "667de8a20d9687ca")
+PROFILE = os.environ.get("DBX_PROFILE", "chord")
 
 # olist.analytics as a whole word, so a schema already named analytics_dev is left
 # alone and the rewriting is safe to apply twice.

@@ -26,6 +26,8 @@
 set -euo pipefail
 
 SCHEMA="${DEV_SCHEMA:-analytics_dev}"
+WAREHOUSE="${DBX_WAREHOUSE:-667de8a20d9687ca}"
+PROFILE="${DBX_PROFILE:-chord}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="$ROOT/.dev_test_out"
 SUB="olist.raw.orders=olist.$SCHEMA.raw_orders_plus_late"
@@ -46,13 +48,13 @@ if ! command -v databricks >/dev/null 2>&1; then
   echo "    databricks auth login --host https://<workspace>.cloud.databricks.com --profile chord"
   exit 1
 fi
-if ! databricks api get /api/2.0/sql/warehouses/667de8a20d9687ca --profile chord >/dev/null 2>&1; then
-  echo "the CLI is installed but profile 'chord' cannot reach warehouse 667de8a20d9687ca."
-  echo "Sign in, or correct PROFILE/WH at the top of tools/run_dbx.py:"
-  echo "    databricks auth login --host https://<workspace>.cloud.databricks.com --profile chord"
+if ! databricks api get "/api/2.0/sql/warehouses/$WAREHOUSE" --profile "$PROFILE" >/dev/null 2>&1; then
+  echo "the CLI is installed but profile '$PROFILE' cannot reach warehouse $WAREHOUSE."
+  echo "Sign in, or set DBX_PROFILE and DBX_WAREHOUSE for another workspace:"
+  echo "    databricks auth login --host https://<workspace>.cloud.databricks.com --profile $PROFILE"
   exit 1
 fi
-echo "CLI present, profile chord reaches the warehouse. Target schema: olist.$SCHEMA"
+echo "CLI present, profile $PROFILE reaches warehouse $WAREHOUSE. Target schema: olist.$SCHEMA"
 python3 tools/test_run_dbx.py | tail -3
 
 echo
