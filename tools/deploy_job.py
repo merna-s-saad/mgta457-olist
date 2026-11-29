@@ -28,15 +28,26 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import run_dbx
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SPEC = os.path.join(ROOT, "jobs", "olist_rebuild.json")
 ALERT = os.path.join(ROOT, "jobs", "alert_sp_rj.json")
 IDS = os.path.join(ROOT, "jobs", "job_id.json")
 DASH_IDS = os.path.join(ROOT, "dashboards", "dash_ids.json")
-WAREHOUSE = "667de8a20d9687ca"
-SQL_FILES = ["03_silver.sql", "04_gold.sql", "05_metric_view.sql", "06_checks.sql", "07_dashboard_views.sql"]
+WAREHOUSE = os.environ.get("DBX_WAREHOUSE", "667de8a20d9687ca")
+
+# The job is the scheduled form of tools/publish_gate.sh, so it needs both
+# halves. A Databricks sql_task runs a file as it stands and takes no flag, so
+# the build half is uploaded as copies rewritten for the staging schema, the
+# same rewriting run_dbx.py does in memory when it is given --schema.
+STAGING_SCHEMA = os.environ.get("STAGING_SCHEMA", "analytics_staging")
+STAGING_FILES = ["03_silver.sql", "04_gold.sql", "05_metric_view.sql", "06_checks.sql"]
+SQL_FILES = ["05_metric_view.sql", "07_dashboard_views.sql", "13_publish.sql"]
 DASHBOARDS = ["olist_1_what_broken_promises_cost.lvdash.json",
               "olist_2_where_promises_break.lvdash.json",
               "olist_3_where_local_sellers_would_help.lvdash.json"]
@@ -50,17 +61,32 @@ run_it = "--run" in args
 
 def cli(*cmd, parse=True):
     r = subprocess.run(["databricks", *cmd, "--profile", profile] + (["-o", "json"] if parse else []),
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, check=False)
     if r.returncode:
         sys.exit("databricks " + " ".join(cmd[:3]) + " failed: " + (r.stderr or r.stdout)[:800])
     return json.loads(r.stdout) if parse and r.stdout.strip() else None
+
+
+def read(path):
+    with open(path) as fh:
+        return fh.read()
+
+
+def read_json(path):
+    with open(path) as fh:
+        return json.load(fh)
+
+
+def write_json(path, obj):
+    with open(path, "w") as fh:
+        json.dump(obj, fh, indent=2)
 
 
 def fill(text):
     """Put this workspace's values in place of the ${...} names in a settings file."""
     text = text.replace("${FOLDER}", folder).replace("${WAREHOUSE}", WAREHOUSE).replace("${OWNER_EMAIL}", owner)
     for n, f in enumerate(DASHBOARDS, 1):
-        text = text.replace("${DASHBOARD_%d}" % n, dash[f])
+        text = text.replace(f"${{DASHBOARD_{n}}}", dash[f])
     return text
 
 
@@ -68,25 +94,41 @@ owner = cli("current-user", "me")["userName"]
 home = "/Users/" + owner
 folder = home + "/mgta457-olist/sql"
 cli("workspace", "mkdirs", folder, parse=False)
+cli("workspace", "mkdirs", folder + "/staging", parse=False)
+
+# The published half: these files name olist.analytics and go up as they are.
 for f in SQL_FILES:
     cli("workspace", "import", f"{folder}/{f}", "--file", os.path.join(ROOT, "sql", f),
         "--format", "RAW", "--overwrite", parse=False)
-print(f"copied {len(SQL_FILES)} SQL files to the workspace folder <home>/mgta457-olist/sql")
 
-dash = json.load(open(DASH_IDS))
-settings = json.loads(fill(open(SPEC).read()))
-ids = json.load(open(IDS)) if os.path.exists(IDS) else {}
+# The build half, rewritten for the staging schema. run_dbx.rewrite is the same
+# function --schema uses, so the files the job runs and the files publish_gate.sh
+# sends are identical, and there is one definition of the rewriting.
+with tempfile.TemporaryDirectory() as tmp:
+    for f in STAGING_FILES:
+        staged = run_dbx.rewrite(read(os.path.join(ROOT, "sql", f)), STAGING_SCHEMA)
+        local = os.path.join(tmp, f)
+        with open(local, "w") as fh:
+            fh.write(staged)
+        cli("workspace", "import", f"{folder}/staging/{f}", "--file", local,
+            "--format", "RAW", "--overwrite", parse=False)
+print(f"copied {len(SQL_FILES)} published and {len(STAGING_FILES)} staging SQL files "
+      f"to <home>/mgta457-olist/sql (staging rewritten for olist.{STAGING_SCHEMA})")
+
+dash = read_json(DASH_IDS)
+settings = json.loads(fill(read(SPEC)))
+ids = read_json(IDS) if os.path.exists(IDS) else {}
 if "olist_rebuild" in ids:
     cli("jobs", "reset", "--json", json.dumps({"job_id": int(ids["olist_rebuild"]), "new_settings": settings}),
         parse=False)
     print("updated job", ids["olist_rebuild"])
 else:
     ids["olist_rebuild"] = str(cli("jobs", "create", "--json", json.dumps(settings))["job_id"])
-    json.dump(ids, open(IDS, "w"), indent=2)
+    write_json(IDS, ids)
     print("created job", ids["olist_rebuild"])
 
-alert = json.loads(fill(open(ALERT).read()))
-alert["query_text"] = open(os.path.join(ROOT, alert.pop("query_file"))).read()
+alert = json.loads(fill(read(ALERT)))
+alert["query_text"] = read(os.path.join(ROOT, alert.pop("query_file")))
 if "alert_sp_rj" in ids:
     fields = "display_name,query_text,warehouse_id,evaluation,schedule,custom_summary,custom_description"
     cli("alerts-v2", "update-alert", ids["alert_sp_rj"], fields, "--json", json.dumps(alert))
@@ -94,7 +136,7 @@ if "alert_sp_rj" in ids:
 else:
     alert["parent_path"] = home + "/mgta457-olist"
     ids["alert_sp_rj"] = cli("alerts-v2", "create-alert", "--json", json.dumps(alert))["id"]
-    json.dump(ids, open(IDS, "w"), indent=2)
+    write_json(IDS, ids)
     print("created alert", ids["alert_sp_rj"])
 
 if run_it:
