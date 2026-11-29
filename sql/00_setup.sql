@@ -22,8 +22,17 @@ CREATE SCHEMA IF NOT EXISTS olist.raw
 COMMENT 'Bronze. The source files as delivered, every column as text. Never edited after loading.';
 
 -- analytics: everything we build (Silver, Gold, metric views, checks).
+-- Written only by the publish step of tools/publish_gate.sh, never by a
+-- build directly, so nothing reaches it that has not passed all 26 checks.
 CREATE SCHEMA IF NOT EXISTS olist.analytics
-COMMENT 'Silver, Gold, metric views and checks built from olist.raw.';
+COMMENT 'Silver, Gold, metric views and checks. Published from olist.analytics_staging only after every check passes.';
+
+-- analytics_staging: where a build actually happens. The MERGE upserts of
+-- 03_silver.sql and 04_gold.sql have this as their target, so it persists
+-- between builds and a late row still updates in place. 06_checks.sql runs
+-- here, and only a staging that passes all 26 checks is copied to analytics.
+CREATE SCHEMA IF NOT EXISTS olist.analytics_staging
+COMMENT 'Staging. Silver and Gold are built and checked here; a build that passes every check is published to olist.analytics.';
 
 -- The volume holds the downloaded files, one folder per source:
 --   landing_zone/marketplace/  9 CSV files from the Olist e-commerce dataset

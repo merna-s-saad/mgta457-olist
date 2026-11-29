@@ -2,7 +2,7 @@
 
 Navigation map for the Olist MGTA 457 project. Read this before opening files.
 
-built-at: 7b6124d (2026-11-29)
+built-at: f80de2e (2026-11-29)
 
 ## What this repo is
 
@@ -19,8 +19,10 @@ There is no application to build and no server to start.
 
 | I want to… | Start here |
 |---|---|
+| **Build and publish safely** | `tools/publish_gate.sh` → `sql/13_publish.sql` |
 | Run SQL against the warehouse | `tools/run_dbx.py` |
 | Test the MERGE upserts safely | `tools/run_dev_test.sh` → `sql/11_dev_fixture.sql` |
+| Compare two workspaces | `tools/compare_workspaces.py` |
 | Understand the data model | `docs/design_doc.md`, `docs/data_dictionary.md` |
 | See the whole pipeline in order | `README.md`, "How to run it" |
 | Know what changed and why | `docs/ai_usage.md` (one row per working session) |
@@ -29,7 +31,7 @@ There is no application to build and no server to start.
 
 | File | Lines | What it does |
 |---|---:|---|
-| `sql/00_setup.sql` | 33 | Catalog `olist`, schemas `raw` and `analytics`, the landing volume |
+| `sql/00_setup.sql` | 41 | Catalog `olist`, schemas `raw`, `analytics` and `analytics_staging`, the landing volume |
 | `sql/01_load_raw.sql` | 117 | Bronze. 13 source files → `olist.raw.*`, every column text. `CREATE OR REPLACE` by design |
 | `sql/02_profile_bronze.sql` | 349 | Read-only. 23 profiling queries with expected values |
 | `sql/03_silver.sql` | 639 | Silver. 31 cleaning rules, 11 tables, 1 quarantine |
@@ -44,9 +46,16 @@ There is no application to build and no server to start.
 
 | File | Lines | What it does |
 |---|---:|---|
-| `sql/10_rerun_test.sql` | 117 | Read-only. Row and key counts of all 20 upserted tables + Delta history |
+| `sql/10_rerun_test.sql` | 119 | Read-only. Row and key counts of all 21 tables + Delta history |
 | `sql/11_dev_fixture.sql` | 157 | Late-arriving rows: 3 new orders, 1 changed status, in a dev staging table |
 | `sql/12_dev_incremental_report.sql` | 93 | Insert-vs-update per fixture order; errors on a duplicate `order_id` |
+
+### The publish step (not dev-only)
+
+| File | What it does |
+|---|---|
+| `sql/13_publish.sql` | 21 deep clones staging → analytics, 15 foreign keys, and a proof |
+| `tools/publish_gate.sh` | Build + check in staging, publish only on a full pass |
 
 `run_dbx.py` refuses any file whose name contains "dev" unless `--schema` is given.
 
@@ -78,21 +87,39 @@ An upsert **never deletes**, so changing a rule or definition leaves rows writte
 under the old one behind; `03_silver.sql` and `04_gold.sql` each carry a
 `DROP TABLE` reset list for the upserted tables only.
 
+## The staging gate
+
+A build never writes to `olist.analytics` directly. `tools/publish_gate.sh`:
+
+1. builds 03, 04, 05 into **`olist.analytics_staging`** (the persistent MERGE target),
+2. runs all 26 checks of 06 **there** — its gate stops the script on any failure,
+3. publishes with `sql/13_publish.sql`: 21 × `CREATE OR REPLACE TABLE … DEEP CLONE`
+   from staging, then the 15 foreign keys again (a clone carries the primary key,
+   not the foreign ones), then proves every table equals staging and 9 PK + 15 FK
+   are declared.
+
+A failed check leaves `olist.analytics` untouched, still serving the last good
+build. DEEP CLONE rather than MERGE because a MERGE cannot delete, so analytics
+would drift from the state the checks actually passed on.
+
 ## Tooling
 
 | File | Lines | What it does |
 |---|---:|---|
-| `tools/run_dbx.py` | 168 | Sends SQL statement by statement. Flags: `--schema`, `--sub OLD=NEW`, `--dry-run`. Guard refuses writes outside the named schema |
+| `tools/run_dbx.py` | 176 | Sends SQL statement by statement. Flags: `--schema`, `--sub OLD=NEW`, `--dry-run`; `DBX_PROFILE`/`DBX_WAREHOUSE` pick the workspace. Passing `--schema` arms a guard that refuses writes outside that schema |
 | `tools/test_run_dbx.py` | 159 | Offline checks of the rewriting and the guard. `python3 tools/test_run_dbx.py` |
-| `tools/run_dev_test.sh` | 95 | Whole dev test: fixture → 3 builds → counts → diff |
+| `tools/run_dev_test.sh` | 97 | Whole dev test: fixture → 3 builds → counts → diff |
+| `tools/publish_gate.sh` | 90 | Staging gate: build, check, publish only on a full pass |
+| `tools/compare_workspaces.py` | 80 | Row/key counts of all 21 tables across two workspaces |
 | `tools/build_data_dictionary.py` | 320 | Generates `docs/data_dictionary.md` from the live catalog |
 | `tools/deploy_job.py` / `deploy_dashboards.py` / `deploy_genie.py` | ~100 ea | Push job, dashboards, Genie space |
 | `tools/draw_lineage.py` / `draw_sketches.py` | ~160 | Generate `docs/img/*.png` |
 | `tools/export_word.py` / `deck/` / `make_submission.py` | ~280 | Deliverables |
 | `dashboards/build_dashboards.py` | 445 | Generates the three `.lvdash.json` files |
 
-`run_dbx.py` hardcodes `WH = "667de8a20d9687ca"` and `PROFILE = "chord"`. Both are
-workspace-specific; change them there, not per file.
+`run_dbx.py` defaults to `WH = "667de8a20d9687ca"` and `PROFILE = "chord"`, the
+team workspace. Override both per run with `DBX_WAREHOUSE` and `DBX_PROFILE` —
+every tool here reads them — rather than editing any file.
 
 ## Boundaries, conventions and gotchas
 

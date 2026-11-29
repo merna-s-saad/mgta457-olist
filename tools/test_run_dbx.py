@@ -118,13 +118,30 @@ check("DESCRIBE HISTORY is a read",
 print("arguments")
 check("flags and paths are told apart",
       run_dbx.parse_args(["--schema", DEV, "sql/03_silver.sql", "--sub", "a=b", "sql/04_gold.sql"]),
-      (DEV, [("a", "b")], ["sql/03_silver.sql", "sql/04_gold.sql"], False))
+      (DEV, [("a", "b")], ["sql/03_silver.sql", "sql/04_gold.sql"], False, True))
 
 check("--dry-run is read",
       run_dbx.parse_args(["--dry-run", "sql/03_silver.sql"])[3], True)
 
-check("the default is the live schema and no substitution",
-      run_dbx.parse_args(["sql/03_silver.sql"]), ("analytics", [], ["sql/03_silver.sql"], False))
+check("the default is the live schema, no substitution and no guard",
+      run_dbx.parse_args(["sql/03_silver.sql"]), ("analytics", [], ["sql/03_silver.sql"], False, False))
+
+# The publish step of the staging gate writes to analytics on purpose, so the
+# guard has to be on even there: it is --schema that arms it, not the name.
+check("--schema analytics arms the guard too",
+      run_dbx.parse_args(["--schema", "analytics", "sql/13_publish.sql"])[4], True)
+
+check("publishing into analytics is allowed",
+      run_dbx.refuse("CREATE OR REPLACE TABLE olist.analytics.fact_orders "
+                     "DEEP CLONE olist.analytics_staging.fact_orders;", "analytics"), None)
+
+check("the publish step may not write back to staging",
+      run_dbx.refuse("CREATE OR REPLACE TABLE olist.analytics_staging.fact_orders "
+                     "DEEP CLONE olist.analytics.fact_orders;", "analytics") is not None, True)
+
+check("the publish step may not write to raw",
+      run_dbx.refuse("CREATE OR REPLACE TABLE olist.raw.orders AS SELECT 1;", "analytics")
+      is not None, True)
 
 # ---------------------------------------------------------------
 # 4. The real files, end to end

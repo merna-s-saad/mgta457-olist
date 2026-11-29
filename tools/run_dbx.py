@@ -34,10 +34,12 @@ hand (see docs/ai_usage.md):
 With no flag the behaviour is exactly what it was: olist.analytics, no rewriting,
 no guard.
 
-The guard: as soon as --schema names a schema other than analytics, a statement
-that would WRITE anywhere else is refused before it is sent, and the run stops.
-Reads are never refused, because every dev build has to read olist.raw. This is
-what keeps a test run off the live tables.
+The guard: as soon as --schema is given, a statement that would WRITE anywhere
+but that schema is refused before it is sent, and the run stops. That holds even
+when --schema names analytics itself, which is how the publish step of the
+staging gate writes to analytics while still being unable to touch raw or the
+staging schema. Reads are never refused, because every build has to read
+olist.raw. This is what keeps a run off the tables it has no business writing.
 """
 import json
 import os
@@ -131,11 +133,17 @@ def show(r, limit=60):
     if len(rows) > limit: print(f"   ... {len(rows)} rows")
 
 def parse_args(argv):
-    schema, subs, paths, dry = "analytics", [], [], False
+    """(schema, substitutions, paths, dry run, guard on).
+
+    The guard is on whenever --schema was given, even when it names analytics
+    itself: the publish step of the staging gate writes to analytics on purpose,
+    and still must not be able to write to raw or to the staging schema.
+    """
+    schema, subs, paths, dry, guard = "analytics", [], [], False, False
     i = 0
     while i < len(argv):
         a = argv[i]
-        if a == "--schema": i += 1; schema = argv[i]
+        if a == "--schema": i += 1; schema = argv[i]; guard = True
         elif a == "--sub":
             i += 1; old, _, new = argv[i].partition("=")
             if not old or not new: sys.exit(f"--sub wants OLD=NEW, got {argv[i]!r}")
@@ -146,15 +154,15 @@ def parse_args(argv):
         i += 1
     # A file written for a dev schema must never be sent to the live one by a
     # forgotten flag, so the name itself is the last catch.
-    if schema == "analytics":
+    if not guard:
         for p in paths:
             if "dev" in p.rsplit("/", 1)[-1]:
                 sys.exit(f"{p} is a dev-only file: pass --schema to say where it should go")
-    return schema, subs, paths, dry
+    return schema, subs, paths, dry, guard
 
 if __name__ == "__main__":
-    schema, subs, paths, dry = parse_args(sys.argv[1:])
-    if schema != "analytics":
+    schema, subs, paths, dry, guard = parse_args(sys.argv[1:])
+    if guard:
         print(f"-- target: olist.{schema}; a write to anywhere else is refused")
     for old, new in subs: print(f"-- substitution: {old} -> {new}")
     ok = True
@@ -163,7 +171,7 @@ if __name__ == "__main__":
         with open(path) as fh: sql = fh.read()
         for i, st in enumerate(split(sql), 1):
             st = rewrite(st, schema, subs)
-            if schema != "analytics" and (why := refuse(st, schema)):
+            if guard and (why := refuse(st, schema)):
                 print(f"[{i}] REFUSED: {first_code_line(st)}"); print("   ", why); ok = False; break
             if dry:
                 print(f"[{i}] DRY RUN: {first_code_line(st)}"); continue

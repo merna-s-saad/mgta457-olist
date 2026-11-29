@@ -89,6 +89,22 @@ Run each SQL file in the Databricks SQL editor, in order, or from this folder wi
 12. `python3 tools/deploy_genie.py --eval`: creates or updates the Genie space from `genie/ask_olist.json`, then asks it every benchmark question and prints whether each answer matched the benchmark SQL.
 13. `sql/10_rerun_test.sql`: read-only. The row count and the key count of every upserted table, and the Delta history of the two fact tables. Run it before and after a second build; see "Incremental loads and the rerun test" below.
 
+### The staging gate
+
+Steps 5 to 9 write to `olist.analytics`, which is what the dashboards, the metric view and the Genie space read. Running them straight at that schema means a build that fails a check has already half-replaced the data everyone looks at. `tools/publish_gate.sh` closes that:
+
+```
+bash tools/publish_gate.sh
+```
+
+It builds Silver, Gold and the metric view into `olist.analytics_staging`, runs all 26 checks **there**, and publishes to `olist.analytics` only if every one passes. If any check fails it stops and `olist.analytics` is left exactly as it was, still serving the last good build. Exit code 0 means published; anything else means nothing was touched.
+
+Publishing copies each of the 21 tables with `CREATE OR REPLACE TABLE ... DEEP CLONE` (`sql/13_publish.sql`), not with a MERGE. A MERGE cannot delete, so a row staging no longer holds would survive in `analytics`, and the gate would be publishing a state the checks never saw. A clone makes the published table exactly the checked one. A deep clone carries the primary key but not the foreign keys, so the 15 of those are declared again straight after, and the file ends by proving the result: every table equal to staging, 9 primary and 15 foreign keys in place, or it raises an error.
+
+This does not give up the incremental load. `analytics_staging` is the table the MERGE upserts into and it persists between builds, so a late or corrected row still updates in place; the clone is only how a *checked* build reaches the schema everything reads.
+
+Both halves run through `tools/run_dbx.py --schema`, which arms its write guard: the build may write only to the staging schema and the publish only to `analytics`, so a statement aimed anywhere else is refused before it is sent.
+
 Steps 5 to 9 and the dashboard refresh also run as one Databricks job: `python3 tools/deploy_job.py --run` copies files 03 to 07 to the workspace folder `mgta457-olist/sql`, creates or updates the job and the alert, and runs the job, printing each task's result. The job stops before the dashboard views if any check fails. It runs every Monday at 6:00 Pacific time, so new data would reach the dashboards without anyone starting it, and emails the owner when a task fails. The alert runs its query, `sql/09_alert_sp_rj.sql`, every Monday at 7:00.
 
 ## Dashboards
