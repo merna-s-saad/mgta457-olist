@@ -16,7 +16,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import run_dbx  # noqa: E402
+import run_dbx
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -279,16 +279,20 @@ for t, c, ctype, ref in keys:
     key_note.setdefault((t, c), []).append(note)
 
 listed = {t for _, ts in LAYERS for t in ts}
-missing_tables = sorted(set(catalog) - listed)
+# The src_ views are build scaffolding: one per upserted table, holding the rows that
+# table should contain after the build, read by its CREATE TABLE IF NOT EXISTS and its
+# MERGE (03_silver.sql, 04_gold.sql). Each has the same columns as the table it feeds,
+# so listing them would repeat every entry below. They are left out on purpose.
+missing_tables = sorted(t for t in set(catalog) - listed if not t.startswith("src_"))
 if missing_tables:
     print("NOT LISTED IN LAYERS:", missing_tables)
 
 KIND = {"MANAGED": "table", "VIEW": "view", "METRIC_VIEW": "metric view"}
 out = ["# Data dictionary", "",
-       "Every table and view in `olist.analytics`, built from the live catalog on the day of the last build. "
-       "Column names and types are exact. Measures of the metric view are queried with `MEASURE()`. "
-       "The primary and foreign keys declared in Unity Catalog (`04_gold.sql`, section 10) open the meaning "
-       "of their column.", ""]
+       ("Every table and view in `olist.analytics`, built from the live catalog on the day of the last build. "
+        "Column names and types are exact. Measures of the metric view are queried with `MEASURE()`. "
+        "The primary and foreign keys declared in Unity Catalog (`04_gold.sql`, section 10) open the meaning "
+        "of their column."), ""]
 undocumented = []
 for layer, tables in LAYERS:
     out += [f"## {layer}", ""]
@@ -309,7 +313,8 @@ for layer, tables in LAYERS:
             out.append(f"| `{c}` | {typ.lower()} | {meaning} |")
         out.append("")
 
-open(os.path.join(ROOT, "docs", "data_dictionary.md"), "w").write("\n".join(out))
+with open(os.path.join(ROOT, "docs", "data_dictionary.md"), "w") as f:
+    f.write("\n".join(out))
 print("wrote docs/data_dictionary.md:", sum(len(v) for v in catalog.values()), "columns in", len(catalog), "objects")
 if undocumented:
     print("UNDOCUMENTED:", ", ".join(undocumented))

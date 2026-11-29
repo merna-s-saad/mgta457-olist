@@ -1,7 +1,7 @@
 -- ============================================================
 -- MGTA 457 | Olist marketplace project
 -- File:     06_checks.sql
--- Owner:    TODO name
+-- Owner:    Merna
 -- Purpose:  The audit step of write, audit, publish. Run after 03,
 --           04 and 05, and before anyone opens a dashboard. Builds
 --           three views:
@@ -24,7 +24,9 @@
 --           hardened, checks 22 to 24 added, 17 design-document
 --           numbers added (see docs/ai_usage.md). Revised with
 --           Claude, 2026-11-24: check 14 covers every declared key,
---           and the gate (section 4) was added.
+--           and the gate (section 4) was added. Revised with Claude,
+--           2026-11-28: check 25 added, which fails if any Silver or
+--           Gold key is repeated after the MERGE upserts of 03 and 04.
 --           Reviewed and understood by: TODO name
 -- ============================================================
 
@@ -361,7 +363,66 @@ SELECT 24, 'purchase, promised and delivery days in Gold are the days written in
                    AND f.delivered_date <=> TRY_CAST(substr(r.order_delivered_customer_date, 1, 10) AS DATE)
                   THEN 0 ELSE 1 END), ' with a different day')
 FROM olist.analytics.fact_orders f
-JOIN olist.raw.orders r ON r.order_id = f.order_id;
+JOIN olist.raw.orders r ON r.order_id = f.order_id
+
+UNION ALL
+-- 25. The upserts of 03_silver.sql and 04_gold.sql added no duplicate:
+--     every Silver and Gold table still holds one row per key after its
+--     MERGE. This is the check the incremental build needs. A merge on
+--     the wrong key, or a second run that inserted instead of matching,
+--     shows up here as a repeated key, on whichever table it happened.
+--     A key part that is empty is counted as repeated too: COUNT(DISTINCT
+--     a, b) leaves such a row out of the distinct keys, so it raises the
+--     difference below, and an empty key part is also a row that no
+--     later build can match, so it would be inserted again every time.
+--     The quarantine is not listed: it has no key of its own on purpose
+--     (03_silver.sql, section 11), and checks 1 to 4 test its counts.
+SELECT 25, 'no duplicated key in Silver or Gold after the upserts',
+  CASE WHEN SUM(dup) = 0 THEN 'PASS' ELSE 'FAIL' END,
+  concat(SUM(dup), ' repeated keys over ', COUNT(*), ' Silver and Gold tables: ',
+         COALESCE(NULLIF(concat_ws(', ', array_sort(collect_list(CASE WHEN dup > 0 THEN table_name END))), ''),
+                  'none'))
+FROM (
+  SELECT 'silver_states' AS table_name, COUNT(*) - COUNT(DISTINCT state) AS dup
+  FROM olist.analytics.silver_states
+  UNION ALL SELECT 'silver_geolocation', COUNT(*) - COUNT(DISTINCT zip_prefix)
+  FROM olist.analytics.silver_geolocation
+  UNION ALL SELECT 'silver_customers', COUNT(*) - COUNT(DISTINCT customer_id)
+  FROM olist.analytics.silver_customers
+  UNION ALL SELECT 'silver_sellers', COUNT(*) - COUNT(DISTINCT seller_id)
+  FROM olist.analytics.silver_sellers
+  UNION ALL SELECT 'silver_products', COUNT(*) - COUNT(DISTINCT product_id)
+  FROM olist.analytics.silver_products
+  UNION ALL SELECT 'silver_orders', COUNT(*) - COUNT(DISTINCT order_id)
+  FROM olist.analytics.silver_orders
+  UNION ALL SELECT 'silver_order_items', COUNT(*) - COUNT(DISTINCT order_id, order_item_id)
+  FROM olist.analytics.silver_order_items
+  UNION ALL SELECT 'silver_order_payments', COUNT(*) - COUNT(DISTINCT order_id, payment_sequential)
+  FROM olist.analytics.silver_order_payments
+  UNION ALL SELECT 'silver_order_reviews', COUNT(*) - COUNT(DISTINCT review_id, order_id)
+  FROM olist.analytics.silver_order_reviews
+  UNION ALL SELECT 'silver_leads', COUNT(*) - COUNT(DISTINCT mql_id)
+  FROM olist.analytics.silver_leads
+  UNION ALL SELECT 'silver_closed_deals', COUNT(*) - COUNT(DISTINCT mql_id)
+  FROM olist.analytics.silver_closed_deals
+  UNION ALL SELECT 'dim_state', COUNT(*) - COUNT(DISTINCT state)
+  FROM olist.analytics.dim_state
+  UNION ALL SELECT 'dim_seller', COUNT(*) - COUNT(DISTINCT seller_id)
+  FROM olist.analytics.dim_seller
+  UNION ALL SELECT 'dim_product', COUNT(*) - COUNT(DISTINCT product_id)
+  FROM olist.analytics.dim_product
+  UNION ALL SELECT 'dim_date', COUNT(*) - COUNT(DISTINCT date_key)
+  FROM olist.analytics.dim_date
+  UNION ALL SELECT 'fact_orders', COUNT(*) - COUNT(DISTINCT order_id)
+  FROM olist.analytics.fact_orders
+  UNION ALL SELECT 'fact_order_items', COUNT(*) - COUNT(DISTINCT order_id, order_item_id)
+  FROM olist.analytics.fact_order_items
+  UNION ALL SELECT 'gold_months', COUNT(*) - COUNT(DISTINCT month_start)
+  FROM olist.analytics.gold_months
+  UNION ALL SELECT 'gold_routes', COUNT(*) - COUNT(DISTINCT route)
+  FROM olist.analytics.gold_routes
+  UNION ALL SELECT 'gold_states', COUNT(*) - COUNT(DISTINCT state)
+  FROM olist.analytics.gold_states);
 
 SELECT * FROM olist.analytics.pipeline_checks ORDER BY check_no;
 

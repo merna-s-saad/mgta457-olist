@@ -7,6 +7,7 @@ AI use: drafted with Claude (Anthropic), 2026-11-24, from the Chord project's sc
 Revised with Claude, 2026-11-26: the Genie space and the alert.
 """
 import os
+
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -55,7 +56,7 @@ COLS = [
                               ("gold_months", "busy-month rule"), ("gold_routes", "409 routes, fix type"),
                               ("gold_states", "per-resident measures")]),
     ("Metrics and checks (05-07)", "#0B84A5", [("delivery_metrics", "metric view (05): the rates"),
-                                               ("pipeline_checks", "24 checks, all PASS (06)"),
+                                               ("pipeline_checks", "25 checks, must all PASS (06)"),
                                                ("silver_rule_counts", "rows per rule (06)"),
                                                ("design_doc_numbers", "56 of 56 match (06)"),
                                                ("route_list, state_view", "dashboard views (07)"),
