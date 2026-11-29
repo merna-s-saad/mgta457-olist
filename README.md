@@ -73,7 +73,14 @@ Two paths depend on the machine: `NODE_PATH` must point at a folder where `pptxg
 
 ## How to run it
 
-Run each SQL file in the Databricks SQL editor, in order, or from this folder with `python3 tools/run_dbx.py sql/<file>.sql` (Databricks CLI profile `chord`).
+Run each SQL file in the Databricks SQL editor, in order, or from this folder with `python3 tools/run_dbx.py sql/<file>.sql`.
+
+Say which workspace first. Nothing in this repository has a default, so a fresh clone cannot build into somebody else's catalog:
+
+```
+export DBX_PROFILE=<your Databricks CLI profile>     # databricks auth profiles
+export DBX_WAREHOUSE=<your SQL warehouse id>         # databricks api get /api/2.0/sql/warehouses --profile <profile>
+```
 
 1. `sql/00_setup.sql`: creates the catalog, the schemas and the volume.
 2. Upload the files: `sh tools/fetch_ibge.sh <ibge folder>`, then `sh tools/upload_raw.sh <csv folder> <ibge folder>`.

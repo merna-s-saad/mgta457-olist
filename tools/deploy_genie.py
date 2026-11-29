@@ -28,10 +28,10 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SPEC = os.path.join(ROOT, "genie", "ask_olist.json")
 IDS = os.path.join(ROOT, "genie", "space_id.json")
-WAREHOUSE = "667de8a20d9687ca"
+WAREHOUSE = os.environ.get("DBX_WAREHOUSE", "")
 
 args = sys.argv[1:]
-profile = "chord"
+profile = os.environ.get("DBX_PROFILE", "")
 if "--profile" in args:
     i = args.index("--profile"); profile = args[i + 1]; del args[i:i + 2]
 run_eval = "--eval" in args

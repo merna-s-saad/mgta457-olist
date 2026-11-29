@@ -39,7 +39,7 @@ SPEC = os.path.join(ROOT, "jobs", "olist_rebuild.json")
 ALERT = os.path.join(ROOT, "jobs", "alert_sp_rj.json")
 IDS = os.path.join(ROOT, "jobs", "job_id.json")
 DASH_IDS = os.path.join(ROOT, "dashboards", "dash_ids.json")
-WAREHOUSE = os.environ.get("DBX_WAREHOUSE", "667de8a20d9687ca")
+WAREHOUSE = os.environ.get("DBX_WAREHOUSE", "")
 
 # The job is the scheduled form of tools/publish_gate.sh, so it needs both
 # halves. A Databricks sql_task runs a file as it stands and takes no flag, so
@@ -53,7 +53,7 @@ DASHBOARDS = ["olist_1_what_broken_promises_cost.lvdash.json",
               "olist_3_where_local_sellers_would_help.lvdash.json"]
 
 args = sys.argv[1:]
-profile = "chord"
+profile = os.environ.get("DBX_PROFILE", "")
 if "--profile" in args:
     i = args.index("--profile"); profile = args[i + 1]; del args[i:i + 2]
 run_it = "--run" in args

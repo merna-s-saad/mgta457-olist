@@ -30,8 +30,16 @@ set -euo pipefail
 
 STAGING="${STAGING_SCHEMA:-analytics_staging}"
 TARGET="${TARGET_SCHEMA:-analytics}"
-WAREHOUSE="${DBX_WAREHOUSE:-667de8a20d9687ca}"
-PROFILE="${DBX_PROFILE:-chord}"
+if [ -z "${DBX_PROFILE:-}" ] || [ -z "${DBX_WAREHOUSE:-}" ]; then
+  echo "Set the workspace first:"
+  echo "    export DBX_PROFILE=<your Databricks CLI profile>"
+  echo "    export DBX_WAREHOUSE=<your SQL warehouse id>"
+  echo "Neither has a default on purpose: a build writes tables, and a default"
+  echo "would send it at whoever the repository was last set up for."
+  exit 2
+fi
+WAREHOUSE="$DBX_WAREHOUSE"
+PROFILE="$DBX_PROFILE"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 OUT="$ROOT/.dev_test_out"

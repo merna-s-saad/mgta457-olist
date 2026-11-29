@@ -117,9 +117,9 @@ would drift from the state the checks actually passed on.
 | `tools/export_word.py` / `deck/` / `make_submission.py` | ~280 | Deliverables |
 | `dashboards/build_dashboards.py` | 445 | Generates the three `.lvdash.json` files |
 
-`run_dbx.py` defaults to `WH = "667de8a20d9687ca"` and `PROFILE = "chord"`, the
-team workspace. Override both per run with `DBX_WAREHOUSE` and `DBX_PROFILE` —
-every tool here reads them — rather than editing any file.
+**Set `DBX_PROFILE` and `DBX_WAREHOUSE` before running anything.** Neither has a
+default: every tool here reads them, and a missing one stops the run with
+instructions rather than building into whichever workspace a default named.
 
 ## Boundaries, conventions and gotchas
 

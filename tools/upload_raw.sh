@@ -9,7 +9,7 @@
 #
 # AI use: drafted with Claude (Anthropic), 2026-11-17 (see docs/ai_usage.md).
 set -eu
-csv="$1"; ibge="$2"; profile="${3:-chord}"
+csv="$1"; ibge="$2"; profile="${3:-${DBX_PROFILE:?set DBX_PROFILE or pass the profile as the third argument}}"
 vol="dbfs:/Volumes/olist/raw/landing_zone"
 
 # fs cp does not create folders inside a volume, so make them first.

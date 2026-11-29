@@ -6,7 +6,7 @@ that does. A column with no meaning below is listed as "(no description)", and t
 it, so a new column cannot slip through undocumented.
 
 Run from the repo root:  python3 tools/build_data_dictionary.py
-(needs tools/run_dbx.py, in this folder, and the Databricks CLI profile "chord")
+(needs tools/run_dbx.py, in this folder, and DBX_PROFILE / DBX_WAREHOUSE set)
 
 AI use: drafted with Claude (Anthropic), 2026-11-24, from the Chord project's script
 (see docs/ai_usage.md). Revised with Claude, 2026-11-24: the declared keys are marked.

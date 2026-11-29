@@ -23,7 +23,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DASH = os.path.join(ROOT, "dashboards")
-WAREHOUSE = os.environ.get("DBX_WAREHOUSE", "667de8a20d9687ca")
+WAREHOUSE = os.environ.get("DBX_WAREHOUSE", "")
 NAMES = {
     "olist_1_what_broken_promises_cost.lvdash.json": "Olist 1 - What broken promises cost",
     "olist_2_where_promises_break.lvdash.json": "Olist 2 - Where promises break",
@@ -31,7 +31,7 @@ NAMES = {
 }
 
 args = sys.argv[1:]
-profile = "chord"
+profile = os.environ.get("DBX_PROFILE", "")
 if "--profile" in args:
     i = args.index("--profile"); profile = args[i + 1]; del args[i:i + 2]
 only = args[0] if args else None
@@ -40,7 +40,7 @@ only = args[0] if args else None
 # the team's; any other profile gets dash_ids_<profile>.json, so deploying a copy
 # into a second workspace neither updates the first workspace's dashboards nor
 # overwrites the record of them.
-IDS = os.path.join(DASH, "dash_ids.json" if profile == "chord" else f"dash_ids_{profile}.json")
+IDS = os.path.join(DASH, f"dash_ids_{profile}.json" if profile else "dash_ids.json")
 print(f"profile {profile}, warehouse {WAREHOUSE}, ids {os.path.basename(IDS)}")
 
 
