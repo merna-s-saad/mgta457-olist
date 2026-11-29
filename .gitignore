@@ -9,6 +9,11 @@ __pycache__/
 node_modules/
 *.pyc
 .venv/
+.ruff_cache/
+
+# Output of tools/run_dev_test.sh: warehouse rows from the dev schema, kept
+# locally so a run can be read afterwards. Rows never go in this repository.
+.dev_test_out/
 
 # Secrets
 .env
