@@ -1,13 +1,16 @@
 -- ============================================================
 -- MGTA 457 | Olist marketplace project
 -- File:     03_silver.sql
--- Owner:    TODO name
+-- Owner:    Merna
 -- Purpose:  Raw -> Silver. Type every column, apply the 31 rules
 --           of docs/data_quality_log.md, keep one row per key, and
 --           set aside the rows we cannot trust in one quarantine
 --           table, each with its reason.
--- Run:      After 01_load_raw.sql. Rebuilds every Silver table from
---           olist.raw. Safe to rerun. 06_checks.sql tests the result.
+-- Run:      After 01_load_raw.sql. Creates each Silver table on the
+--           first run, then upserts it by its key on every run after
+--           that. Safe to rerun: a rerun updates the rows it already
+--           wrote and inserts only what is new, so it adds no
+--           duplicate. 06_checks.sql tests the result.
 -- AI use:   Drafted with Claude (Anthropic), 2026-11-24.
 --           Revised with Claude, 2026-11-24, after an audit: a missing status
 --           is set aside (rule 2), a repeated item line keeps a copy
@@ -15,6 +18,9 @@
 --           islands count as Brazil (rule 25), accents typed as a
 --           separate mark are removed (rule 21), comment counts
 --           corrected (see docs/ai_usage.md).
+--           Revised with Claude, 2026-11-28: every Silver table is
+--           upserted with MERGE instead of rebuilt, so a build carries
+--           new rows through without rewriting the history.
 --           Reviewed and understood by: TODO name
 -- ============================================================
 
@@ -46,6 +52,64 @@
 --      measure uses distance. Routes use states.
 
 -- ------------------------------------------------------------
+-- How each Silver table is built (an incremental load, not a rebuild)
+--
+--   src_<table>   a view holding exactly the rows the table should
+--                 contain today. The SELECT is written here, once, and
+--                 the two statements below both read it.
+--   CREATE TABLE IF NOT EXISTS ... AS SELECT * FROM src_<table> WHERE false
+--                 the first build only: it creates the table empty,
+--                 with the view's columns. A later build does nothing.
+--   MERGE WITH SCHEMA EVOLUTION INTO ... USING src_<table>
+--       ON <the table's natural key>
+--                 every build: a row whose key is already in the table
+--                 is updated, so a late or corrected row is picked up;
+--                 a row whose key is new is inserted.
+--
+-- WITH SCHEMA EVOLUTION is what lets a column be added to a SELECT
+-- above. CREATE TABLE IF NOT EXISTS does not alter a table that already
+-- exists, so without it the MERGE's UPDATE SET * would find a column in
+-- the source that the target does not have, and the build would fail
+-- outright on the next run after any such edit. With it, the column is
+-- added to the table instead. A column REMOVED from a SELECT is the
+-- other half of the problem: schema evolution leaves it in the table
+-- holding its old values, so check 26 of 06_checks.sql reports any
+-- column that is in the table and not the view, or the other way round.
+--
+-- Why upserts and not CREATE OR REPLACE: the build no longer rewrites
+-- every row it has already written, so new orders loaded into olist.raw
+-- reach the dashboards without rebuilding the history behind them. A
+-- rerun on unchanged raw data changes nothing and adds no duplicate:
+-- check 25 of 06_checks.sql tests every Silver and Gold key on every
+-- build, and sql/10_rerun_test.sql prints the counts before and after.
+--
+-- What an upsert does not do: it never deletes. olist.raw is only ever
+-- added to and the rules below are deterministic, so no row can move
+-- from a Silver table into the quarantine between two builds. If you
+-- change a rule in this file, the rows written under the old rule stay
+-- behind, and checks 1 to 4 fail (raw <> silver + quarantine). Reset
+-- the tables once, then run this file again:
+--
+--   DROP TABLE IF EXISTS olist.analytics.silver_states;
+--   DROP TABLE IF EXISTS olist.analytics.silver_geolocation;
+--   DROP TABLE IF EXISTS olist.analytics.silver_customers;
+--   DROP TABLE IF EXISTS olist.analytics.silver_sellers;
+--   DROP TABLE IF EXISTS olist.analytics.silver_products;
+--   DROP TABLE IF EXISTS olist.analytics.silver_orders;
+--   DROP TABLE IF EXISTS olist.analytics.silver_order_items;
+--   DROP TABLE IF EXISTS olist.analytics.silver_order_payments;
+--   DROP TABLE IF EXISTS olist.analytics.silver_order_reviews;
+--   DROP TABLE IF EXISTS olist.analytics.silver_leads;
+--   DROP TABLE IF EXISTS olist.analytics.silver_closed_deals;
+--
+-- quarantine is the one table still rebuilt with CREATE OR REPLACE. It
+-- has no key of its own on purpose (rule 10 sets aside several rows
+-- that share order_id + order_item_id), and checks 1 to 4 compare it
+-- with the raw tables, so it has to show exactly what today's rules
+-- set aside, not what every past build set aside.
+-- ------------------------------------------------------------
+
+-- ------------------------------------------------------------
 -- 1. States (IBGE). Rule 31.
 --    IBGE names a state by number (35) and Olist by letters (SP).
 --    The IBGE state list holds both, so it is the bridge. The
@@ -53,8 +117,8 @@
 --    state inside it, so we explode it to one row per state.
 --    Key: state (two letters). 27 rows.
 -- ------------------------------------------------------------
-CREATE OR REPLACE TABLE olist.analytics.silver_states
-COMMENT 'Silver. One row per Brazilian state: IBGE code, two-letter abbreviation, name, region and 2018 population.'
+CREATE OR REPLACE VIEW olist.analytics.src_silver_states
+COMMENT 'Source of the silver_states upsert: one row per state, as it should stand after this build.'
 AS
 WITH population AS (
   SELECT CAST(s.localidade.id AS INT)      AS state_code,
@@ -81,6 +145,16 @@ FROM olist.raw.ibge_states AS st
 LEFT JOIN population AS p
   ON p.state_code = CAST(st.id AS INT);
 
+CREATE TABLE IF NOT EXISTS olist.analytics.silver_states
+COMMENT 'Silver. One row per Brazilian state: IBGE code, two-letter abbreviation, name, region and 2018 population.'
+AS SELECT * FROM olist.analytics.src_silver_states WHERE false;
+
+MERGE WITH SCHEMA EVOLUTION INTO olist.analytics.silver_states AS t
+USING olist.analytics.src_silver_states AS s
+  ON t.state = s.state
+WHEN MATCHED THEN UPDATE SET *
+WHEN NOT MATCHED THEN INSERT *;
+
 -- ------------------------------------------------------------
 -- 2. Geolocation. Rules 25 and 27.
 --    The raw table has 52.6 rows per zip prefix on average, and
@@ -102,8 +176,8 @@ SELECT DISTINCT                     -- rule 25: drop the 261,831 exact copies
   geolocation_state                        AS state
 FROM olist.raw.geolocation;
 
-CREATE OR REPLACE TABLE olist.analytics.silver_geolocation
-COMMENT 'Silver. One row per zip code prefix: average latitude and longitude of its distinct points inside Brazil.'
+CREATE OR REPLACE VIEW olist.analytics.src_silver_geolocation
+COMMENT 'Source of the silver_geolocation upsert: one row per zip prefix, as it should stand after this build.'
 AS
 SELECT zip_prefix,
        ROUND(AVG(lat), 6) AS lat,
@@ -117,13 +191,25 @@ WHERE (lat BETWEEN -33.8 AND 5.3 AND lng BETWEEN -73.99 AND -34.7)
    OR (lat BETWEEN -4.0 AND -3.7 AND lng BETWEEN -32.6 AND -32.3)
 GROUP BY zip_prefix;
 
+CREATE TABLE IF NOT EXISTS olist.analytics.silver_geolocation
+COMMENT 'Silver. One row per zip code prefix: average latitude and longitude of its distinct points inside Brazil.'
+AS SELECT * FROM olist.analytics.src_silver_geolocation WHERE false;
+
+-- A prefix that gains a point updates in place: distinct_points and the
+-- two averages are recalculated over every point the prefix now has.
+MERGE WITH SCHEMA EVOLUTION INTO olist.analytics.silver_geolocation AS t
+USING olist.analytics.src_silver_geolocation AS s
+  ON t.zip_prefix = s.zip_prefix
+WHEN MATCHED THEN UPDATE SET *
+WHEN NOT MATCHED THEN INSERT *;
+
 -- ------------------------------------------------------------
 -- 3. Customers. Rules 20, 21 and 26.
 --    Key: customer_id (one account on one order). The person is
 --    customer_unique_id (assumption A1).
 -- ------------------------------------------------------------
-CREATE OR REPLACE TABLE olist.analytics.silver_customers
-COMMENT 'Silver. One row per customer_id (a customer record on one order); customer_unique_id is the person.'
+CREATE OR REPLACE VIEW olist.analytics.src_silver_customers
+COMMENT 'Source of the silver_customers upsert: one row per customer_id, as it should stand after this build.'
 AS
 SELECT
   c.customer_id,
@@ -148,11 +234,21 @@ FROM olist.raw.customers AS c
 LEFT JOIN olist.analytics.silver_geolocation AS g
   ON g.zip_prefix = c.customer_zip_code_prefix;
 
+CREATE TABLE IF NOT EXISTS olist.analytics.silver_customers
+COMMENT 'Silver. One row per customer_id (a customer record on one order); customer_unique_id is the person.'
+AS SELECT * FROM olist.analytics.src_silver_customers WHERE false;
+
+MERGE WITH SCHEMA EVOLUTION INTO olist.analytics.silver_customers AS t
+USING olist.analytics.src_silver_customers AS s
+  ON t.customer_id = s.customer_id
+WHEN MATCHED THEN UPDATE SET *
+WHEN NOT MATCHED THEN INSERT *;
+
 -- ------------------------------------------------------------
 -- 4. Sellers. Rules 20, 21 and 26. Key: seller_id.
 -- ------------------------------------------------------------
-CREATE OR REPLACE TABLE olist.analytics.silver_sellers
-COMMENT 'Silver. One row per seller.'
+CREATE OR REPLACE VIEW olist.analytics.src_silver_sellers
+COMMENT 'Source of the silver_sellers upsert: one row per seller, as it should stand after this build.'
 AS
 SELECT
   s.seller_id,
@@ -168,11 +264,21 @@ FROM olist.raw.sellers AS s
 LEFT JOIN olist.analytics.silver_geolocation AS g
   ON g.zip_prefix = s.seller_zip_code_prefix;
 
+CREATE TABLE IF NOT EXISTS olist.analytics.silver_sellers
+COMMENT 'Silver. One row per seller.'
+AS SELECT * FROM olist.analytics.src_silver_sellers WHERE false;
+
+MERGE WITH SCHEMA EVOLUTION INTO olist.analytics.silver_sellers AS t
+USING olist.analytics.src_silver_sellers AS s
+  ON t.seller_id = s.seller_id
+WHEN MATCHED THEN UPDATE SET *
+WHEN NOT MATCHED THEN INSERT *;
+
 -- ------------------------------------------------------------
 -- 5. Products. Rules 22, 23 and 24. Key: product_id.
 -- ------------------------------------------------------------
-CREATE OR REPLACE TABLE olist.analytics.silver_products
-COMMENT 'Silver. One row per product, with its category in Portuguese and English.'
+CREATE OR REPLACE VIEW olist.analytics.src_silver_products
+COMMENT 'Source of the silver_products upsert: one row per product, as it should stand after this build.'
 AS
 SELECT
   p.product_id,
@@ -193,6 +299,16 @@ SELECT
 FROM olist.raw.products AS p
 LEFT JOIN olist.raw.category_translation AS t
   ON t.product_category_name = p.product_category_name;
+
+CREATE TABLE IF NOT EXISTS olist.analytics.silver_products
+COMMENT 'Silver. One row per product, with its category in Portuguese and English.'
+AS SELECT * FROM olist.analytics.src_silver_products WHERE false;
+
+MERGE WITH SCHEMA EVOLUTION INTO olist.analytics.silver_products AS t
+USING olist.analytics.src_silver_products AS s
+  ON t.product_id = s.product_id
+WHEN MATCHED THEN UPDATE SET *
+WHEN NOT MATCHED THEN INSERT *;
 
 -- ------------------------------------------------------------
 -- 6. Orders. Rules 1 to 9 and 13.
@@ -252,12 +368,24 @@ FROM typed AS t
 LEFT JOIN sellers_per_order AS s
   ON s.order_id = t.order_id;
 
-CREATE OR REPLACE TABLE olist.analytics.silver_orders
-COMMENT 'Silver. One row per order, dates typed, with flags for dates in an impossible order and for orders shared by several sellers.'
+CREATE OR REPLACE VIEW olist.analytics.src_silver_orders
+COMMENT 'Source of the silver_orders upsert: the orders that passed every rule, as they should stand after this build.'
 AS
 SELECT * EXCEPT (raw_row, quarantine_reason)
 FROM olist.analytics.stg_orders
 WHERE quarantine_reason IS NULL;
+
+CREATE TABLE IF NOT EXISTS olist.analytics.silver_orders
+COMMENT 'Silver. One row per order, dates typed, with flags for dates in an impossible order and for orders shared by several sellers.'
+AS SELECT * FROM olist.analytics.src_silver_orders WHERE false;
+
+-- An order whose delivery date arrives in a later load updates in place,
+-- so its flags and its delivery time are the current ones.
+MERGE WITH SCHEMA EVOLUTION INTO olist.analytics.silver_orders AS t
+USING olist.analytics.src_silver_orders AS s
+  ON t.order_id = s.order_id
+WHEN MATCHED THEN UPDATE SET *
+WHEN NOT MATCHED THEN INSERT *;
 
 -- ------------------------------------------------------------
 -- 7. Order items. Rules 10, 11 and 12.
@@ -294,12 +422,26 @@ SELECT
   END AS quarantine_reason
 FROM typed AS t;
 
-CREATE OR REPLACE TABLE olist.analytics.silver_order_items
-COMMENT 'Silver. One row per item line of an order (order_id + order_item_id), price and freight as decimals.'
+CREATE OR REPLACE VIEW olist.analytics.src_silver_order_items
+COMMENT 'Source of the silver_order_items upsert: the item lines that passed every rule, as they should stand after this build.'
 AS
 SELECT * EXCEPT (raw_row, quarantine_reason)
 FROM olist.analytics.stg_order_items
 WHERE quarantine_reason IS NULL;
+
+CREATE TABLE IF NOT EXISTS olist.analytics.silver_order_items
+COMMENT 'Silver. One row per item line of an order (order_id + order_item_id), price and freight as decimals.'
+AS SELECT * FROM olist.analytics.src_silver_order_items WHERE false;
+
+-- An unreadable order_item_id is not caught by a rule of its own, and a
+-- key part that is empty matches no row here, so such a line would be
+-- inserted again on every build. Check 7 and check 25 of 06_checks.sql
+-- both fail if that ever happens.
+MERGE WITH SCHEMA EVOLUTION INTO olist.analytics.silver_order_items AS t
+USING olist.analytics.src_silver_order_items AS s
+  ON t.order_id = s.order_id AND t.order_item_id = s.order_item_id
+WHEN MATCHED THEN UPDATE SET *
+WHEN NOT MATCHED THEN INSERT *;
 
 -- ------------------------------------------------------------
 -- 8. Payments. Rules 14, 15 and 16.
@@ -325,12 +467,24 @@ SELECT
   END AS quarantine_reason
 FROM olist.raw.order_payments AS p;
 
-CREATE OR REPLACE TABLE olist.analytics.silver_order_payments
-COMMENT 'Silver. One row per payment of an order (order_id + payment_sequential). Sum to one row per order before joining to items.'
+CREATE OR REPLACE VIEW olist.analytics.src_silver_order_payments
+COMMENT 'Source of the silver_order_payments upsert: the payments that passed every rule, as they should stand after this build.'
 AS
 SELECT * EXCEPT (raw_row, quarantine_reason)
 FROM olist.analytics.stg_order_payments
 WHERE quarantine_reason IS NULL;
+
+CREATE TABLE IF NOT EXISTS olist.analytics.silver_order_payments
+COMMENT 'Silver. One row per payment of an order (order_id + payment_sequential). Sum to one row per order before joining to items.'
+AS SELECT * FROM olist.analytics.src_silver_order_payments WHERE false;
+
+-- As for the item lines: an unreadable payment_sequential has no rule of
+-- its own, and checks 7 and 25 catch it if one ever appears.
+MERGE WITH SCHEMA EVOLUTION INTO olist.analytics.silver_order_payments AS t
+USING olist.analytics.src_silver_order_payments AS s
+  ON t.order_id = s.order_id AND t.payment_sequential = s.payment_sequential
+WHEN MATCHED THEN UPDATE SET *
+WHEN NOT MATCHED THEN INSERT *;
 
 -- ------------------------------------------------------------
 -- 9. Reviews. Rules 17, 18 and 19.
@@ -360,8 +514,8 @@ SELECT
   END AS quarantine_reason
 FROM olist.raw.order_reviews AS r;
 
-CREATE OR REPLACE TABLE olist.analytics.silver_order_reviews
-COMMENT 'Silver. One row per review on one order (review_id + order_id). is_latest_for_order marks the one review per order that score measures use.'
+CREATE OR REPLACE VIEW olist.analytics.src_silver_order_reviews
+COMMENT 'Source of the silver_order_reviews upsert: the reviews that passed every rule, with the latest one per order marked.'
 AS
 SELECT
   * EXCEPT (raw_row, quarantine_reason),
@@ -372,11 +526,25 @@ SELECT
 FROM olist.analytics.stg_order_reviews
 WHERE quarantine_reason IS NULL;
 
+CREATE TABLE IF NOT EXISTS olist.analytics.silver_order_reviews
+COMMENT 'Silver. One row per review on one order (review_id + order_id). is_latest_for_order marks the one review per order that score measures use.'
+AS SELECT * FROM olist.analytics.src_silver_order_reviews WHERE false;
+
+-- is_latest_for_order is recalculated over every review the order now
+-- has, so a newer review arriving in a later load moves the mark: the
+-- older review is matched and updated to false, the new one is inserted
+-- as true. Check 8 tests that exactly one review per order carries it.
+MERGE WITH SCHEMA EVOLUTION INTO olist.analytics.silver_order_reviews AS t
+USING olist.analytics.src_silver_order_reviews AS s
+  ON t.review_id = s.review_id AND t.order_id = s.order_id
+WHEN MATCHED THEN UPDATE SET *
+WHEN NOT MATCHED THEN INSERT *;
+
 -- ------------------------------------------------------------
 -- 10. Marketing funnel. Rules 28, 29 and 30.
 -- ------------------------------------------------------------
-CREATE OR REPLACE TABLE olist.analytics.silver_leads
-COMMENT 'Silver. One row per seller who asked to join Olist (marketing-qualified lead), with the channel they came from.'
+CREATE OR REPLACE VIEW olist.analytics.src_silver_leads
+COMMENT 'Source of the silver_leads upsert: one row per marketing-qualified lead, as it should stand after this build.'
 AS
 SELECT
   mql_id,
@@ -386,8 +554,18 @@ SELECT
   COALESCE(NULLIF(trim(origin), ''), 'unknown') AS origin
 FROM olist.raw.leads;
 
-CREATE OR REPLACE TABLE olist.analytics.silver_closed_deals
-COMMENT 'Silver. One row per lead that signed up as a seller. flag_no_orders_in_data marks the 462 sellers we cannot follow into orders.'
+CREATE TABLE IF NOT EXISTS olist.analytics.silver_leads
+COMMENT 'Silver. One row per seller who asked to join Olist (marketing-qualified lead), with the channel they came from.'
+AS SELECT * FROM olist.analytics.src_silver_leads WHERE false;
+
+MERGE WITH SCHEMA EVOLUTION INTO olist.analytics.silver_leads AS t
+USING olist.analytics.src_silver_leads AS s
+  ON t.mql_id = s.mql_id
+WHEN MATCHED THEN UPDATE SET *
+WHEN NOT MATCHED THEN INSERT *;
+
+CREATE OR REPLACE VIEW olist.analytics.src_silver_closed_deals
+COMMENT 'Source of the silver_closed_deals upsert: one row per lead that signed up as a seller, as it should stand after this build.'
 AS
 SELECT
   d.mql_id,
@@ -409,10 +587,25 @@ FROM olist.raw.closed_deals AS d
 LEFT JOIN (SELECT DISTINCT seller_id FROM olist.raw.order_items) AS s
   ON s.seller_id = d.seller_id;
 
+CREATE TABLE IF NOT EXISTS olist.analytics.silver_closed_deals
+COMMENT 'Silver. One row per lead that signed up as a seller. flag_no_orders_in_data marks the 462 sellers we cannot follow into orders.'
+AS SELECT * FROM olist.analytics.src_silver_closed_deals WHERE false;
+
+-- A deal seller whose first order arrives in a later load is matched and
+-- updated, so flag_no_orders_in_data turns false. Keyed on mql_id: the
+-- deal is one lead signing up, and a seller can hold more than one.
+MERGE WITH SCHEMA EVOLUTION INTO olist.analytics.silver_closed_deals AS t
+USING olist.analytics.src_silver_closed_deals AS s
+  ON t.mql_id = s.mql_id
+WHEN MATCHED THEN UPDATE SET *
+WHEN NOT MATCHED THEN INSERT *;
+
 -- ------------------------------------------------------------
 -- 11. Quarantine: every row set aside, from every table, with its
 --     reason and the raw row as JSON so a person can look at it.
 --     No key: a table can set aside several rows with the same key.
+--     This is the one table still rebuilt rather than upserted; see
+--     the note at the top of this file.
 -- ------------------------------------------------------------
 CREATE OR REPLACE TABLE olist.analytics.quarantine
 COMMENT 'Raw rows set aside by a Silver rule, from every table, with the reason and the raw row as JSON.'

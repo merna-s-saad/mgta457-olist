@@ -1,42 +1,56 @@
 {
-  "name": "Olist rebuild: Silver to dashboards",
-  "description": "MGTA 457 Olist project. Runs sql/03_silver.sql to sql/07_dashboard_views.sql in order, then refreshes the three published dashboards. 06_checks.sql ends with a gate that fails when any pipeline check is not PASS, so the dashboard views and the refresh never run on a build that failed a check. Runs every Monday at 6:00 Pacific time, so new data would reach the dashboards without anyone starting it, and emails the owner when a task fails. Deployed by tools/deploy_job.py.",
+  "name": "Olist rebuild: staging gate to dashboards",
+  "description": "MGTA 457 Olist project. The scheduled form of tools/publish_gate.sh. Builds Silver, Gold and the metric view into olist.analytics_staging and runs the 26 checks there; 06_checks.sql ends in a gate that fails the task unless every check is PASS. Only then does the publish task copy the 21 tables into olist.analytics with DEEP CLONE and declare the 15 foreign keys, after which the views are rebuilt and the three dashboards refreshed. A failed check stops every task that follows, so olist.analytics is left holding the last good build rather than half-replaced. Runs every Monday at 6:00 Pacific time and emails the owner when a task fails. Deployed by tools/deploy_job.py.",
   "max_concurrent_runs": 1,
   "tags": {"project": "mgta457-olist"},
   "schedule": {"quartz_cron_expression": "0 0 6 ? * MON", "timezone_id": "America/Los_Angeles", "pause_status": "UNPAUSED"},
   "email_notifications": {"on_failure": ["${OWNER_EMAIL}"]},
   "tasks": [
     {
-      "task_key": "silver",
-      "description": "03_silver.sql: types and cleans the raw tables, sets rows aside in the quarantine.",
-      "sql_task": {"file": {"path": "${FOLDER}/03_silver.sql", "source": "WORKSPACE"}, "warehouse_id": "${WAREHOUSE}"},
+      "task_key": "silver_staging",
+      "description": "03_silver.sql against olist.analytics_staging: types and cleans the raw tables, sets rows aside in the quarantine.",
+      "sql_task": {"file": {"path": "${FOLDER}/staging/03_silver.sql", "source": "WORKSPACE"}, "warehouse_id": "${WAREHOUSE}"},
       "timeout_seconds": 3600
     },
     {
-      "task_key": "gold",
-      "description": "04_gold.sql: the star schema, the busy months, routes and states, and the declared keys.",
-      "depends_on": [{"task_key": "silver"}],
-      "sql_task": {"file": {"path": "${FOLDER}/04_gold.sql", "source": "WORKSPACE"}, "warehouse_id": "${WAREHOUSE}"},
+      "task_key": "gold_staging",
+      "description": "04_gold.sql against olist.analytics_staging: the star schema, the busy months, routes and states, and the declared keys.",
+      "depends_on": [{"task_key": "silver_staging"}],
+      "sql_task": {"file": {"path": "${FOLDER}/staging/04_gold.sql", "source": "WORKSPACE"}, "warehouse_id": "${WAREHOUSE}"},
       "timeout_seconds": 3600
     },
     {
-      "task_key": "metric_view",
-      "description": "05_metric_view.sql: delivery_metrics, every rate a dashboard filter recalculates.",
-      "depends_on": [{"task_key": "gold"}],
-      "sql_task": {"file": {"path": "${FOLDER}/05_metric_view.sql", "source": "WORKSPACE"}, "warehouse_id": "${WAREHOUSE}"},
+      "task_key": "metric_view_staging",
+      "description": "05_metric_view.sql against olist.analytics_staging, so check 19 can compare the metric view with the staged fact table.",
+      "depends_on": [{"task_key": "gold_staging"}],
+      "sql_task": {"file": {"path": "${FOLDER}/staging/05_metric_view.sql", "source": "WORKSPACE"}, "warehouse_id": "${WAREHOUSE}"},
       "timeout_seconds": 3600
     },
     {
       "task_key": "checks_and_gate",
-      "description": "06_checks.sql: the 24 pipeline checks, the rule counts and the design-document numbers; fails unless every check is PASS.",
-      "depends_on": [{"task_key": "metric_view"}],
-      "sql_task": {"file": {"path": "${FOLDER}/06_checks.sql", "source": "WORKSPACE"}, "warehouse_id": "${WAREHOUSE}"},
+      "description": "06_checks.sql against olist.analytics_staging: the 26 pipeline checks, the rule counts and the design-document numbers. Its last statement raises an error unless every check is PASS, which fails this task and stops the publish below. This is the gate.",
+      "depends_on": [{"task_key": "metric_view_staging"}],
+      "sql_task": {"file": {"path": "${FOLDER}/staging/06_checks.sql", "source": "WORKSPACE"}, "warehouse_id": "${WAREHOUSE}"},
+      "timeout_seconds": 3600
+    },
+    {
+      "task_key": "publish",
+      "description": "13_publish.sql: copies the 21 checked tables from olist.analytics_staging into olist.analytics with DEEP CLONE, declares the 15 foreign keys again, and raises an error unless every table matches staging with 9 primary and 15 foreign keys. Runs only when the gate above passed.",
+      "depends_on": [{"task_key": "checks_and_gate"}],
+      "sql_task": {"file": {"path": "${FOLDER}/13_publish.sql", "source": "WORKSPACE"}, "warehouse_id": "${WAREHOUSE}"},
+      "timeout_seconds": 3600
+    },
+    {
+      "task_key": "metric_view_published",
+      "description": "05_metric_view.sql against olist.analytics: delivery_metrics over the newly published tables.",
+      "depends_on": [{"task_key": "publish"}],
+      "sql_task": {"file": {"path": "${FOLDER}/05_metric_view.sql", "source": "WORKSPACE"}, "warehouse_id": "${WAREHOUSE}"},
       "timeout_seconds": 3600
     },
     {
       "task_key": "dashboard_views",
       "description": "07_dashboard_views.sql: the small views the dashboards read besides the metric view.",
-      "depends_on": [{"task_key": "checks_and_gate"}],
+      "depends_on": [{"task_key": "metric_view_published"}],
       "sql_task": {"file": {"path": "${FOLDER}/07_dashboard_views.sql", "source": "WORKSPACE"}, "warehouse_id": "${WAREHOUSE}"},
       "timeout_seconds": 3600
     },

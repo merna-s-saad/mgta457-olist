@@ -2,13 +2,15 @@
 
 **Status, 2026-11-26: ready to submit.** The 13 source files were checked against Kaggle and IBGE (every SHA-256 hash matches) and are loaded in `olist.raw`. Silver, Gold, the metric view and the checks are built in `olist.analytics`: all 24 pipeline checks pass, and all 56 results printed in the design document come back exactly from Gold. The three dashboards are published, and the design document, final documentation and presentation are in `deliverables/`. An audit on 2026-11-24 rechecked everything; see "Audit of 2026-11-24" below. Three extras followed on 2026-11-26: what the bad reviews say, a Genie space, and a weekly schedule with an alert; see "Extras, 2026-11-26".
 
+**Change in progress, 2026-11-28.** Silver and Gold now load incrementally: each table is created once and upserted with `MERGE` on its natural key, instead of being rebuilt on every run, and a 25th pipeline check fails the build if any Silver or Gold key is duplicated. See "Incremental loads and the rerun test, 2026-11-28" below. **This change has not yet been run against the warehouse**, so the numbers in the status above are those of the 2026-11-26 build.
+
 ## What we submit
 
 | Deliverable (syllabus) | File or place |
 | --- | --- |
 | Dashboard design document, 2 to 5 pages with sketches and user flow | `deliverables/olist_design_document.docx` (5 pages), source `docs/design_doc.md` |
 | Databricks lakehouse: curated Unity Catalog tables | catalog `olist` (schemas `raw` and `analytics`), see "In Databricks" below |
-| SQL workflow, the transformation layer | `sql/00_setup.sql` to `sql/07_dashboard_views.sql`; files 03 to 07 also run in order as the Databricks job "Olist rebuild: Silver to dashboards". `sql/08_robustness.sql` and `sql/09_alert_sp_rj.sql` (the alert's query) are read-only |
+| SQL workflow, the transformation layer | `sql/00_setup.sql` to `sql/07_dashboard_views.sql`; files 03 to 07 also run in order as the Databricks job "Olist rebuild: Silver to dashboards". `sql/08_robustness.sql`, `sql/09_alert_sp_rj.sql` (the alert's query) and `sql/10_rerun_test.sql` are read-only |
 | Final project documentation | `deliverables/olist_final_documentation.docx`: overview, lineage, metric dictionary, data dictionary, data quality log, AI usage log |
 | Dashboard files: 3 dashboards, 4 pages, 26 visuals | `dashboards/*.lvdash.json`, published in Databricks AI/BI (accepted by the professor in place of Power BI) |
 | Final presentation, 10 to 15 minutes | `deliverables/olist_presentation.pptx` (13 slides, speaker notes), outline in `docs/presentation_outline.md` |
@@ -43,7 +45,8 @@ What `olist.analytics` holds:
 | Gold (`04_gold.sql`) | `fact_orders` (one row per order, with a flag for reviews whose text says the parcel was late or missing), `fact_order_items` (one row per item line), `dim_date`, `dim_state`, `dim_seller`, `dim_product`; `gold_months` (busy-month rule), `gold_routes` (ranked routes and fix type), `gold_states` (population measures); 9 primary and 15 foreign keys declared in Unity Catalog |
 | Metric view (`05_metric_view.sql`) | `delivery_metrics`: every rate a dashboard filter recalculates |
 | Dashboard views (`07_dashboard_views.sql`) | `route_list`, `state_view`, `region_fairness`, `deliveries_per_month`, `quarantine_summary` |
-| Checks (`06_checks.sql`) | `pipeline_checks` (24 checks; every row should say PASS, and the file's last statement fails the run if one does not), `silver_rule_counts` (rows each rule touched, for the trust page), `design_doc_numbers` (the design document's results recomputed from Gold) |
+| Checks (`06_checks.sql`) | `pipeline_checks` (26 checks; every row should say PASS, and the file's last statement fails the run if one does not), `silver_rule_counts` (rows each rule touched, for the trust page), `design_doc_numbers` (the design document's results recomputed from Gold) |
+| Upsert sources (`03` and `04`) | One `src_` view per Silver and Gold table, holding the rows that table should contain after the build. The `CREATE TABLE IF NOT EXISTS` and the `MERGE INTO` both read it, so each table's SELECT is written once. They are build scaffolding, not something a dashboard reads |
 
 ## Documents and how they are built
 
@@ -76,16 +79,33 @@ Run each SQL file in the Databricks SQL editor, in order, or from this folder wi
 2. Upload the files: `sh tools/fetch_ibge.sh <ibge folder>`, then `sh tools/upload_raw.sh <csv folder> <ibge folder>`.
 3. `sql/01_load_raw.sql`: loads the 13 tables.
 4. `sql/02_profile_bronze.sql`: read-only. Measures every data problem; each query lists the value we expect.
-5. `sql/03_silver.sql`: Silver and the quarantine.
-6. `sql/04_gold.sql`: the star schema and the three rule tables.
+5. `sql/03_silver.sql`: Silver and the quarantine. Creates each Silver table the first time, then upserts it by its key.
+6. `sql/04_gold.sql`: the star schema and the three rule tables, upserted the same way, then the declared keys.
 7. `sql/05_metric_view.sql`: the metric view.
 8. `sql/06_checks.sql`: the audit. Do not build or refresh a dashboard unless every row of `pipeline_checks` says PASS.
 9. `sql/07_dashboard_views.sql`: the small views the dashboards read besides the metric view.
 10. `python3 dashboards/build_dashboards.py`, then `python3 tools/deploy_dashboards.py`: writes the three `.lvdash.json` files, then creates or updates and publishes the dashboards (ids in `dashboards/dash_ids.json`). A teammate can instead import the `.lvdash.json` files into their own workspace.
 11. `sql/08_robustness.sql`: read-only. Asks whether Sao Paulo to Rio's excess survives an adjustment for what it sells and when, whether customers whose promise broke come back less, and how good the review word list is (two samples to read by hand); each query lists the value we expect.
 12. `python3 tools/deploy_genie.py --eval`: creates or updates the Genie space from `genie/ask_olist.json`, then asks it every benchmark question and prints whether each answer matched the benchmark SQL.
+13. `sql/10_rerun_test.sql`: read-only. The row count and the key count of every upserted table, and the Delta history of the two fact tables. Run it before and after a second build; see "Incremental loads and the rerun test" below.
 
-Steps 5 to 9 and the dashboard refresh also run as one Databricks job: `python3 tools/deploy_job.py --run` copies files 03 to 07 to the workspace folder `mgta457-olist/sql`, creates or updates the job and the alert, and runs the job, printing each task's result. The job stops before the dashboard views if any check fails. It runs every Monday at 6:00 Pacific time, so new data would reach the dashboards without anyone starting it, and emails the owner when a task fails. The alert runs its query, `sql/09_alert_sp_rj.sql`, every Monday at 7:00.
+### The staging gate
+
+Steps 5 to 9 write to `olist.analytics`, which is what the dashboards, the metric view and the Genie space read. Running them straight at that schema means a build that fails a check has already half-replaced the data everyone looks at. `tools/publish_gate.sh` closes that:
+
+```
+bash tools/publish_gate.sh
+```
+
+It builds Silver, Gold and the metric view into `olist.analytics_staging`, runs all 26 checks **there**, and publishes to `olist.analytics` only if every one passes. If any check fails it stops and `olist.analytics` is left exactly as it was, still serving the last good build. Exit code 0 means published; anything else means nothing was touched.
+
+Publishing copies each of the 21 tables with `CREATE OR REPLACE TABLE ... DEEP CLONE` (`sql/13_publish.sql`), not with a MERGE. A MERGE cannot delete, so a row staging no longer holds would survive in `analytics`, and the gate would be publishing a state the checks never saw. A clone makes the published table exactly the checked one. A deep clone carries the primary key but not the foreign keys, so the 15 of those are declared again straight after, and the file ends by proving the result: every table equal to staging, 9 primary and 15 foreign keys in place, or it raises an error.
+
+This does not give up the incremental load. `analytics_staging` is the table the MERGE upserts into and it persists between builds, so a late or corrected row still updates in place; the clone is only how a *checked* build reaches the schema everything reads.
+
+Both halves run through `tools/run_dbx.py --schema`, which arms its write guard: the build may write only to the staging schema and the publish only to `analytics`, so a statement aimed anywhere else is refused before it is sent.
+
+The same gate runs on a schedule as one Databricks job: `python3 tools/deploy_job.py --run` creates or updates the job and the alert and runs it, printing each task's result. A Databricks SQL task runs a file as it stands and takes no flag, so `deploy_job.py` uploads two sets of files: the build half (03 to 06) rewritten for `olist.analytics_staging` into `mgta457-olist/sql/staging`, using the same `run_dbx.rewrite` that `--schema` uses, and the published half (05, 07, 13) as they are. The job's tasks then mirror `publish_gate.sh`: build and check in staging, and only on a pass does the `publish` task deep-clone the 21 tables into `olist.analytics`, after which the views are rebuilt and the dashboards refreshed. A failed check fails the `checks_and_gate` task, and every task after it is skipped, so `olist.analytics` keeps the last good build. It runs every Monday at 6:00 Pacific time, so new data would reach the dashboards without anyone starting it, and emails the owner when a task fails. The alert runs its query, `sql/09_alert_sp_rj.sql`, every Monday at 7:00.
 
 ## Dashboards
 
@@ -131,6 +151,74 @@ Three additions. All 24 checks still pass and all 56 design-document numbers mat
 - **A weekly schedule and an alert.** The job runs every Monday at 6:00 Pacific time and emails the owner when a task fails. At 7:00 an alert compares Sao Paulo to Rio's broken-promise rate in the latest month with the national rate, and fires at twice or more, the same yardstick as the busy-month rule. It would have fired for orders bought from November 2017 to March 2018, and reads 0.87 for August 2018. We made it evaluate on the real rule (OK), on a lowered one (triggered) and on a route with no orders (no row, OK) before setting it to weekly.
 
 Ruby and Merna can edit the dashboards, the Genie space and the alert, run the job, and read the `olist` data.
+
+## Incremental loads and the rerun test, 2026-11-28
+
+Silver and Gold are no longer rebuilt from nothing on every run. Each of the 20 tables is created once and upserted afterwards, so a build carries new and corrected rows through to the dashboards without rewriting the history behind them. The weekly job (files 03 to 07) does the same work it always did, incrementally.
+
+Each table is built in three steps, written out in `sql/03_silver.sql` and `sql/04_gold.sql`:
+
+| Step | What it does |
+| --- | --- |
+| `CREATE OR REPLACE VIEW src_<table>` | Holds the rows the table should contain after this build. The SELECT is written once, here; it is the same SELECT the rebuild used. |
+| `CREATE TABLE IF NOT EXISTS <table> AS SELECT * FROM src_<table> WHERE false` | The first build only: creates the table empty, with the view's columns. A later build does nothing. |
+| `MERGE INTO <table> USING src_<table> ON <key>` | Every build: a row whose key is already there is updated, so a late or corrected row is picked up; a row whose key is new is inserted. |
+
+The keys are the natural keys the design already used: `order_id` for `silver_orders` and `fact_orders`; `order_id + order_item_id` for the item lines in both layers; `order_id + payment_sequential` for payments; `review_id + order_id` for reviews; `customer_id`, `seller_id`, `product_id`, `zip_prefix`, `mql_id`, `state`, `date_key`, `month_start` and `route` for the rest.
+
+The case this is built for: an order that was still on its way when it was last loaded. Its row is matched on `order_id` and updated, so its delivery date, its days, its bucket and `is_broken` are all recalculated. Nothing is deleted. `olist.raw` is only ever added to and the cleaning rules are deterministic, so no row can move from a Silver table into the quarantine between two builds; `quarantine` itself is still rebuilt, because it has no key of its own and checks 1 to 4 compare it with the raw tables. If a cleaning rule or a definition is ever changed, the rows written under the old one stay behind and checks 1 to 4, 10 and 11 fail; the `DROP TABLE` lines to reset each layer are at the top of `03_silver.sql` and `04_gold.sql`.
+
+### The rerun test
+
+Run the counts, run the pipeline again over unchanged raw data, run the counts again:
+
+```
+python3 tools/run_dbx.py sql/10_rerun_test.sql
+python3 tools/run_dbx.py sql/03_silver.sql sql/04_gold.sql sql/05_metric_view.sql sql/06_checks.sql
+python3 tools/run_dbx.py sql/10_rerun_test.sql
+```
+
+A second build must add no row and repeat no key. The counts to match are the ones this build has always produced:
+
+| Table | Rows before | Rows after | Repeated keys |
+| --- | --- | --- | --- |
+| `silver_orders` | 99,441 | 99,441 | 0 |
+| `silver_order_items` | 112,650 | 112,650 | 0 |
+| `silver_order_payments` | 103,883 | 103,883 | 0 |
+| `silver_order_reviews` | 99,224 | 99,224 | 0 |
+| `silver_customers` | 99,441 | 99,441 | 0 |
+| `silver_sellers` | 3,095 | 3,095 | 0 |
+| `silver_products` | 32,951 | 32,951 | 0 |
+| `silver_geolocation` | 19,011 | 19,011 | 0 |
+| `silver_leads` | 8,000 | 8,000 | 0 |
+| `silver_closed_deals` | 842 | 842 | 0 |
+| `silver_states` | 27 | 27 | 0 |
+| `quarantine` (rebuilt) | 30 | 30 | n/a |
+| `fact_orders` | 99,441 | 99,441 | 0 |
+| `fact_order_items` | 112,650 | 112,650 | 0 |
+| `dim_date` | 852 | 852 | 0 |
+| `dim_state` | 27 | 27 | 0 |
+| `dim_seller` | 3,095 | 3,095 | 0 |
+| `dim_product` | 32,951 | 32,951 | 0 |
+| `gold_routes` | 409 | 409 | 0 |
+| `gold_states` | 27 | 27 | 0 |
+| `gold_months` | 20 | 20 | 0 |
+
+**Run on 2026-11-29, and the two builds agree on every table.** The pipeline was rebuilt from the 13 source files in a second Databricks workspace of our own (Free Edition), because the team catalog is read-only to everyone but its owner; `docs/free_edition_rebuild_plan.md` records how. Three builds were run into `olist.analytics_dev` by `tools/run_dev_test.sh`: the first created the tables, the second repeated it unchanged, and the third carried four late-arriving rows.
+
+All **26 pipeline checks passed on all three builds**, and the Delta history gives the same result a second way. On `silver_orders` and `fact_orders`:
+
+| Build | Rows inserted | Rows updated | Rows deleted |
+| --- | ---: | ---: | ---: |
+| 1, first build | 99,441 | 0 | 0 |
+| 2, same input again | **0** | 99,441 | 0 |
+| 3, with 3 new orders | **3** | 99,441 | 0 |
+
+The second build inserted nothing, which is what "adds no row" means. `numTargetRowsDeleted` is 0 everywhere: an upsert never deletes. The update count is the whole table on every build because `WHEN MATCHED THEN UPDATE SET *` carries no condition, so every matched row is rewritten whether its values changed or not; the inserted count is the one that answers the question.
+
+The third build also proved the case the rubric asks about. One order already built, `002f19a65a2ddd70a090297872e6d64e`, arrived again as delivered rather than shipped: the upsert updated it in place, leaving one row for its `order_id` in both Silver and Gold, and its promise turned from broken to kept (delivered 2018-03-25 against a promise of 2018-04-16). Six of the 56 design-document numbers differ after that build, which is correct rather than a fault: judged orders rise by exactly the 3 new orders (95,901 to 95,904), and the orders shipped but never delivered rise by 2 (1,094 to 1,096), being the 3 new ones less the one that was delivered.
+
+Check 25 of `06_checks.sql` tests the same thing on every build, over all 20 tables at once, and the gate at the end of that file stops the run if it fails. The job therefore cannot refresh a dashboard from a build whose upserts duplicated a key.
 
 ## What the profile found
 
