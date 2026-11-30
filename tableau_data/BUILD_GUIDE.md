@@ -230,31 +230,44 @@ mark to **Text**, set the title.
 9. Title: **`Broken-promise rate by month and area`**, second line 10pt grey:
    **`Busy months: Nov 2017, Feb 2018 and Mar 2018. August 2018 is a partial month.`**
 
-### D2. Now vs a promise 3 days later (side-by-side bars)
+### Putting two measures on one chart — the recipe that works
 
-Same pattern as C3:
+D2 and D3 each show **two measures side by side**. In web authoring, dragging the
+second measure onto the axis of the first does nothing, and dropping it on the pill
+*replaces* it. Use this instead — it is the only route that worked:
 
-- Columns: **`Customer Region`**
-- Rows: **`Broken-promise rate`**, then **`Broken rate if 3 days later`**
-- **`Measure Names`** on Color; assign `Broken-promise rate` → `FF3621`,
-  `Broken rate if 3 days later` → `919191`
-- Left axis title: **`Broken-promise rate`**
+1. Drag **`Measure Values`** to **Rows**. Tableau brings in *every* measure.
+2. Drag **`Measure Names`** to **Columns** — **not** to Colour. (Measure Names will
+   not land on Colour from the data pane; put it on Columns and colour follows.)
+3. Right-click the **`Measure Names`** pill on Columns → **Edit Filter…**
+4. Clear the search box, click **(All)** once to untick everything, then type a word
+   that matches only the measures you want and click **(All in Search)** → **OK**.
+   Clicking the individual checkboxes selects the row instead of ticking it; the
+   search box plus **(All in Search)** is the reliable way.
+
+### D2. Now vs a promise 3 days later (grouped bars)
+
+- Rows: **`Measure Values`**, filtered via Measure Names to **`Broken-promise rate`**
+  and **`Broken rate if 3 days later`**
+- Columns: **`Customer Region`**, then **`Measure Names`**
+- Colours: `Broken-promise rate` → red, `Broken rate if 3 days later` → grey
 - Title: **`Now vs a promise 3 days later, by region`**
 
-### D3. Where the days go (stacked bars)
+Northeast comes out highest on both bars.
+
+### D3. Where the days go (grouped bars)
 
 1. New worksheet. Rename `2 Where the days go`.
-2. Columns: **`Promise Outcome`**.
-3. Rows: **`Avg days to carrier`**, then **`Avg days carrier to customer`**.
-4. Drag **`Measure Names`** to **Color**. Set Marks to **Bar**.
-5. Click the **▾** on the `Measure Values` pill in Rows → **Dual Axis** is *not*
-   what you want here. Instead, drag the second measure on top of the first axis
-   so Tableau stacks them into one bar per outcome.
-   (Easier route: put **`Measure Values`** on Rows and **`Measure Names`** on Color,
-   then remove any measure you do not want from the **Measure Values** card.)
-6. Colours: `Avg days to carrier` → `919191`, `Avg days carrier to customer` → `3A7DC9`.
-7. Left axis title: **`Average days`**. Bottom axis title: **`Promise`**.
-8. Title: **`Where the days go: purchase to carrier, carrier to customer`**.
+2. Columns: **`Promise Outcome`**, then **`Measure Names`**.
+3. Rows: **`Measure Values`**, filtered to **`Avg days to carrier`** and
+   **`Avg days carrier to customer`**.
+4. Put **`Promise Outcome`** on **Filters** and untick **`Not judged`** — otherwise a
+   third, meaningless column appears.
+5. Colours: `Avg days to carrier` → `919191`, `Avg days carrier to customer` → `3A7DC9`.
+6. Title: **`Where the days go: purchase to carrier, carrier to customer`**.
+
+Check the numbers against Databricks: broken = 6.0 days to carrier and 27.9 days
+carrier-to-customer; kept = 3.0 and 8.0.
 
 ### D4. Routes to fix first (a table — uses its own sheet)
 
@@ -304,17 +317,52 @@ Same as E1, but Rows is **`Median days to deliver`**, the left axis title is
 
 ### E3. States scatter (uses its own sheet)
 
-1. Add the **`d3_states_scatter`** sheet as a data source, as in D4.
+The two `d3_` sheets live in their own small file, **`olist_tableau_d3.xlsx`**, so
+you are not re-uploading the big workbook. Add each one as its **own data source**:
+**Data** → **New Data Source** → **Files** → **Upload from computer** → pick the file,
+then drag just the one sheet onto the canvas. Do this twice, once per sheet —
+do not try to relate them to `combined_orders`, they share no key.
+
+1. Add **`d3_states_scatter`** as a data source.
 2. New worksheet. Rename `3 States scatter`.
-3. Columns: **`Orders Per 100k`**. Rows: **`Broken Pct`**.
-4. Marks dropdown → **Circle**.
-5. Drag **`State Name`** to **Label** and to **Detail**, so each dot is one state
-   and shows its name.
-6. Drag **`Highlight`** to **Color**. Assign `Rio de Janeiro` → `3A7DC9`,
-   `Other states` → `919191`.
-7. Bottom axis title: **`Orders per 100,000 residents (12 months to Aug 2018)`**.
-   Left axis title: **`Broken %`**.
-8. Title: **`States: orders per 100,000 residents vs broken-promise rate`**.
+3. Columns: **`Orders Per 100K`**. Rows: **`Broken Pct`**.
+   You get **one** mark at this point; that is expected.
+4. Drag **`State Name`** to **Detail** — now there are 27 marks.
+5. Marks dropdown → **Circle** (Automatic draws hollow rings).
+6. Drag **`Highlight`** to **Color**. Assign `Rio de Janeiro` → blue,
+   `Other states` → grey.
+7. Drag the **`State Name`** pill from **Detail** onto **Label** so each dot is named.
+   (Dragging the field a second time from the data pane does not work; move the pill.)
+8. Title: **`3 · Which states drive it: orders per 100,000 residents vs broken-promise rate`**.
+
+Rio de Janeiro sits alone top-right: high volume *and* a high break rate.
+
+### E4. Share of orders, sellers and funnel recruits, by state
+
+1. Add **`d3_shares_by_state`** as its own data source (same upload trick as E3).
+2. New worksheet. Columns: **`Measure Names`**, then **`Measure Values`**.
+   Rows: **`State`**.
+3. Drag the stray **`d3_shares_by_state (Count)`** pill off the **Measure Values**
+   card so only the three percentages remain.
+4. Drag **`Measure Names`** to **Color** as well, so the three panes are colour-coded:
+   `Pct Of Orders` → blue, `Pct Of Sellers` → amber, `Pct Of Funnel Recruits` → grey.
+5. Sort the states: right-click the **`State`** pill → **Sort…** → Sort By **Field**,
+   Descending, Field Name **`Pct Of Orders`**, Aggregation **Sum**.
+6. Title: **`Share of orders, sellers and funnel recruits, by state`**.
+
+São Paulo should lead all three, and its seller share (~60%) should be clearly
+larger than its order share (~42%) — that gap is the point of the chart.
+
+### A note on colours in web authoring
+
+**Color → Edit Colors…** in the browser has **no hex box** — only the palette
+swatches. Assign a colour by clicking the item's **label text** in the left list,
+waiting a beat, then **double-clicking** the swatch. Clicking the row (rather than
+the label) or firing both clicks at once silently does nothing. The Tableau 10
+palette's blue, orange, red and grey are close enough to our
+`3A7DC9 / FFAB00 / FF3621 / 919191` scheme; keep the *roles* consistent
+(grey = neutral, red = broken, blue = the point of the chart) even though the exact
+hex values differ from the Databricks version.
 
 ---
 
@@ -346,36 +394,45 @@ chart built from `combined_orders`.
 1. At the bottom of the screen, click the **New Dashboard** icon (next to the new
    worksheet icon — it looks like a grid).
 2. Right-click its tab → **Rename** → type **`Olist Delivery Promises`** → Enter.
-3. On the left, under **Size**, choose **Automatic** so it fits different screens.
-4. From the **Objects** list at the bottom left, drag a **Text** object to the top
-   of the blank canvas. Type:
-   **`Olist Delivery Promises`** (make it 24pt bold), and underneath, 12pt grey:
-   **`Why Olist misses the delivery date it promised, where, and what it costs.`**
-5. Now drag your worksheets from the left list onto the canvas, in this order.
-   Drop a **Horizontal** or **Vertical** container first if you want tidy rows.
+3. On the left, under **Size**, choose **Fixed size** → **Custom** and set
+   **1200 × 4600**. Leave it on *Automatic* and every object stretches to whatever
+   window the viewer has, which makes a twelve-chart stack unreadable.
+4. Drag each worksheet from the left list onto the canvas **in reading order**.
+   To add one *below* everything already there, scroll the canvas to the bottom and
+   drop it on the lower edge of the last chart.
 
    **Section 1 — What broken promises cost**
-   - Drag a **Text** object, type `1. What broken promises cost` (16pt bold).
-   - Drag `1 Broken promise rate`, `1 Score kept`, `1 Score broken` across one row.
-   - Drag `1 Score by bucket` and `1 On time vs late` below them.
+   counters, then `Review score by days before or after the promised day`
 
-   **Section 2 — Where promises break**
-   - Text object: `2. Where promises break` (16pt bold).
-   - Drag `2 Rate by month and area`, `2 Now vs 3 days`, `2 Where the days go`,
-     `2 Routes to fix first`, `2 Pipeline checks`.
+   **Section 2 — When and where promises break**
+   `2 · When and where promises break: rate by month and area`,
+   `Now vs a promise 3 days later, by region`,
+   `Where the days go: purchase to carrier, carrier to customer`
 
-   **Section 3 — Where local sellers would help**
-   - Text object: `3. Where local sellers would help` (16pt bold).
-   - Drag `3 States scatter`, `3 Rate local vs SP`, `3 Days local vs SP`.
+   **Section 3 — Which states drive it**
+   `3 · Which states drive it: …`, `Share of orders, sellers and funnel recruits, by state`
 
-6. Put the filters where people will see them. Click any chart on the dashboard,
-   then the small **▾** in its top-right corner → **Filters** → tick
-   **Customer Region** and **Category**. They appear on the right; drag them to the
-   top so they sit under the title.
-7. For each filter card, click its **▾** → **Apply to Worksheets** → **All Using
-   This Data Source**, so it still drives everything after being moved.
-8. Tidy up: drag the edges of each chart so nothing is squashed. Hide any legend
-   you do not need by clicking its **▾** → **Hide Card**.
+5. **Section headers.** A Text object *works*, but a tiled text object claims a huge
+   share of the canvas and shrinking it is fiddly (see the resize note below). The
+   simpler, sturdier route — and what the published version does — is to put the
+   section number in the **title of the first chart of each section**: double-click
+   the worksheet's tab, type `2 · When and where promises break: …`, Enter.
+6. **Resizing a tiled object**: select it first, then drag the small grey **grip** in
+   the middle of its bottom border. Dragging the border line itself does nothing, and
+   dragging the grip without selecting the object first re-opens its editor instead.
+   Expect this to take a couple of tries.
+7. Put the filters where people will see them. Click any chart on the dashboard,
+   then the small **▾** in its top-right corner → **Filters** → tick **Category** and
+   **Customer State**.
+8. For each filter card, click its **▾** → **Apply to Worksheets** → **All Using
+   This Data Source**, so it still drives everything after being moved, and set it to
+   **Multiple Values (dropdown)** — the default list shows all 75 categories and eats
+   the whole right-hand column.
+9. Tidy up: hide any legend you do not need by clicking its **▾** → **Hide Card**.
+
+> **Known rough edge.** The four big-number counters at the top are narrow
+> worksheets, so their titles wrap and clip (`Avera / reviev / promi / kept`). The
+> numbers themselves are correct. Shorten those worksheet names if it bothers you.
 
 ---
 
