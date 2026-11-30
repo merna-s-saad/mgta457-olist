@@ -42,8 +42,8 @@ You type these codes in later. There is a step for it.
 1. Go to **https://public.tableau.com** in Chrome.
 2. Click **Sign In** (top right) and sign in. If you have no account, click
    **Sign Up** — it is free. You need an account to save anything.
-3. Once signed in, click your **profile picture** (top right) → **My Profile**.
-4. Click the blue **Create** button → **Web Authoring**.
+3. In the **top navigation bar**, next to **Learn**, click **Create**.
+4. Choose **Web Authoring**.
 5. A screen appears asking for data. Click **Upload from computer**.
 6. Choose the file **`tableau_data/olist_tableau.xlsx`** from this project folder.
 7. Wait. The file has 99,441 rows in one sheet, so the upload takes a minute or two.
@@ -63,6 +63,9 @@ You type these codes in later. There is a step for it.
 9. Drag **`combined_orders`** from the left list onto the big canvas in the middle.
 10. At the bottom left, click the tab called **Sheet 1**. You are now in the place
     where you build a chart. Tableau calls each chart a **worksheet**.
+11. **A "Creating Extract…" box appears and sits there for about a minute.** That is
+    normal: Tableau Public always copies the data into its own store, and
+    `combined_orders` is 99,441 rows. Wait for it. Nothing is wrong.
 
 > **If the upload fails** because the file is too big: open the xlsx in Excel,
 > delete the `combined_orders` sheet, save as `olist_tableau_small.xlsx`, and
@@ -97,15 +100,26 @@ For **each** row in the table below:
 | `Median days to deliver` | `MEDIAN([Delivery Days])` |
 | `Avg days to carrier` | `AVG([Days To Carrier])` |
 | `Avg days carrier to customer` | `AVG([Days Carrier To Customer])` |
-| `Low reviews` | `SUM(IF [Is Low Review] THEN 1 ELSE 0 END)` |
-| `Low reviews after broken promise` | `SUM(IF [Is Low Review] AND [Promise Outcome] = 'Broken' THEN 1 ELSE 0 END)` |
+| `Low reviews` | `SUM([Is Low Review])` |
+| `Low reviews after broken promise` | `SUM(IF [Promise Outcome] = 'Broken' THEN [Is Low Review] ELSE 0 END)` |
 | `Share of low reviews after a broken promise` | `[Low reviews after broken promise] / [Low reviews]` |
 
+> **Watch the little icon next to each field.** `T|F` means true/false and works in
+> `IF [Field] THEN …`. `#` means a number. `Is Judged` is `T|F`, but `Is Broken` and
+> `Is Low Review` are `#` (they hold 1 or 0), so they must be summed directly —
+> `IF [Is Low Review] THEN` is invalid and Tableau turns the whole formula red.
+>
 > Tableau renames columns when it loads them: `is_judged` becomes `Is Judged`,
 > `days_to_carrier` becomes `Days To Carrier`. That is why the formulas use
 > capitals and spaces. If a field name in a formula turns red, click the little
 > arrow to the right of the formula box to see the real list of field names and
 > pick from it.
+
+### Changing how a field is aggregated
+
+Dropping a number on Rows gives you `SUM(…)`. To change it, **right-click** the green
+pill → **Measure** → **Average** (or Median). Left-clicking the pill's small arrow
+often just selects it; the right-click menu is the reliable one.
 
 ### Format the rate as a percentage
 
@@ -128,15 +142,24 @@ For **each** row in the table below:
 4. In the **Marks** card, change the dropdown that says *Automatic* to **Text**.
 5. The big number appears. Click **Format** (top menu) → **Font** → set size to
    **28pt** so it reads as a headline.
-6. Click the chart title at the top (it says `1 Broken promise rate`), choose
-   **Edit Title**, and type exactly:
-   **`Orders with a broken promise`**
-   On a second line type: **`Of judged orders`**. Make the second line 10pt grey.
+6. **The quick way to set the title:** a worksheet's title is its name, so instead of
+   editing the title, just double-click the worksheet tab at the bottom and rename it
+   to **`Orders with a broken promise`**. The title follows. Do this for every chart
+   and you never touch Edit Title at all.
 
 You should see **8.6%**. If you see something far from that, your formula is wrong
 — check `Judged orders` and `Broken orders`.
 
 ### C2. Review score by days before or after the promised day (bar chart)
+
+> **Simpler than the dual-axis recipe below, and what was actually built:** put
+> **`Promise Bucket Label`** on Columns, **`Review Score`** on Rows (right-click →
+> Measure → Average), **`Promise Outcome`** on **Color**, and drag `Promise Outcome`
+> to **Filters** as well, unticking **Not judged**. Each bucket is either kept or
+> broken, so you get one grey or red bar per bucket — the same picture, far fewer
+> steps. To set the exact colours: **Color** → **Edit Colors…** → **double-click** the
+> swatch beside a value → type the hex (`#FF3621` for Broken, `#919191` for Kept).
+
 
 1. New worksheet. Rename it `1 Score by bucket`.
 2. Drag **`Promise Bucket Label`** to **Columns** (the shelf across the top).
