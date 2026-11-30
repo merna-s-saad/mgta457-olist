@@ -11,7 +11,7 @@ it at a workspace where we have read-only rights.
 
 AI use: drafted with Claude (Anthropic), 2026-11-29, to compare the rebuild in
 our own workspace with the team's live build (see docs/ai_usage.md).
-Reviewed and understood by: TODO name
+Reviewed and understood by: AJ
 """
 import os
 import sys

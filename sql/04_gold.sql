@@ -34,7 +34,7 @@
 --           gold_states and dim_date went back to being rebuilt, the
 --           upserts carry WITH SCHEMA EVOLUTION, and gold_routes leaves
 --           out an order with no route (see docs/ai_usage.md).
---           Reviewed and understood by: TODO name
+--           Reviewed and understood by: AJ
 -- ============================================================
 
 -- The definitions every table below shares (docs/design_doc.md,

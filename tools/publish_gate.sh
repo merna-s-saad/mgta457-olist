@@ -25,7 +25,7 @@
 #
 # AI use: drafted with Claude (Anthropic), 2026-11-29, with sql/13_publish.sql
 # (see docs/ai_usage.md).
-# Reviewed and understood by: TODO name
+# Reviewed and understood by: AJ
 set -euo pipefail
 
 STAGING="${STAGING_SCHEMA:-analytics_staging}"

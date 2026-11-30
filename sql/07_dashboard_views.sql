@@ -1,7 +1,7 @@
 -- ============================================================
 -- MGTA 457 | Olist marketplace project
 -- File:     07_dashboard_views.sql
--- Owner:    TODO name
+-- Owner:    AJ
 -- Purpose:  The small views the dashboards read besides the metric
 --           view. route_list and state_view pick, rename and round
 --           columns of a Gold table (state_view also labels the state
@@ -18,7 +18,7 @@
 --           shows a dash for the margin of routes under 100 orders.
 --           Revised with Claude, 2026-11-24: state_view gained the
 --           highlight label for Dashboard 3's scatter.
---           Reviewed and understood by: TODO name
+--           Reviewed and understood by: Ruby
 -- ============================================================
 
 -- Dashboard 2, table 1: the routes to fix first. Only routes with

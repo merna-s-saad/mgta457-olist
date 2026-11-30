@@ -21,7 +21,7 @@
 --           Revised with Claude, 2026-11-28: every Silver table is
 --           upserted with MERGE instead of rebuilt, so a build carries
 --           new rows through without rewriting the history.
---           Reviewed and understood by: TODO name
+--           Reviewed and understood by: AJ
 -- ============================================================
 
 -- The four actions, as in the class tutorials:

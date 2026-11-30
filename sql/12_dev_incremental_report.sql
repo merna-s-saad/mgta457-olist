@@ -16,7 +16,7 @@
 --           the build already wrote.
 -- AI use:   Drafted with Claude (Anthropic), 2026-11-29, with
 --           sql/11_dev_fixture.sql (see docs/ai_usage.md).
---           Reviewed and understood by: TODO name
+--           Reviewed and understood by: AJ
 -- ============================================================
 
 -- ------------------------------------------------------------

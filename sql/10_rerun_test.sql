@@ -29,7 +29,7 @@
 --           (see docs/ai_usage.md). Revised with Claude, 2026-11-29:
 --           the four Gold tables that went back to being rebuilt are
 --           marked (rebuilt).
---           Reviewed and understood by: TODO name
+--           Reviewed and understood by: AJ
 -- ============================================================
 
 -- ------------------------------------------------------------

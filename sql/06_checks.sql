@@ -32,7 +32,7 @@
 --           its source view, or the other way round, so a column
 --           dropped from a SELECT cannot be left behind by schema
 --           evolution (see docs/ai_usage.md).
---           Reviewed and understood by: TODO name
+--           Reviewed and understood by: AJ
 -- ============================================================
 
 -- ------------------------------------------------------------

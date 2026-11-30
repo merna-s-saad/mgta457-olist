@@ -42,7 +42,7 @@
 --           staging gate (see docs/ai_usage.md). Section 2 is
 --           generated from section 10 of 04_gold.sql, so the two
 --           cannot drift.
---           Reviewed and understood by: TODO name
+--           Reviewed and understood by: AJ
 -- ============================================================
 
 -- ------------------------------------------------------------

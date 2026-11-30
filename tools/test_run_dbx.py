@@ -14,7 +14,7 @@ line per check and exits non-zero on the first failure.
 
 AI use: drafted with Claude (Anthropic), 2026-11-29, with the --schema flag of
 run_dbx.py (see docs/ai_usage.md).
-Reviewed and understood by: TODO name
+Reviewed and understood by: AJ, Ruby, Merna
 """
 import os
 import sys
