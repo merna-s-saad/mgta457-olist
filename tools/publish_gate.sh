@@ -81,7 +81,15 @@ echo "GATE: PASSED in staging -> publishing to olist.$TARGET"
 echo
 echo "--- 3. publish"
 python3 tools/run_dbx.py --schema "$TARGET" sql/13_publish.sql 2>&1 | tee "$OUT/gate_2_publish.txt"
-python3 tools/run_dbx.py --schema "$TARGET" sql/05_metric_view.sql sql/07_dashboard_views.sql \
+
+# 05 and 07 rebuild the views over the published tables. 06 is here for two
+# reasons: pipeline_checks and silver_rule_counts are views it creates, and the
+# "Can we trust it" dashboard page reads them, so without this they would keep
+# whatever a past build left in the target schema; and running the checks once
+# more against what was actually published turns the gate's promise into a
+# proof, rather than trusting that the clone carried staging over faithfully.
+python3 tools/run_dbx.py --schema "$TARGET" \
+  sql/05_metric_view.sql sql/07_dashboard_views.sql sql/06_checks.sql \
   2>&1 | tee "$OUT/gate_3_views.txt"
 
 echo

@@ -18,3 +18,7 @@ node_modules/
 # Secrets
 .env
 .databrickscfg
+
+# Chart data exported for Tableau: warehouse rows, kept locally only.
+# The build guide beside it is documentation and does belong in the repository.
+tableau_data/*.xlsx
