@@ -6,15 +6,17 @@ Speaking time: AJ 6.0, Ruby 6.5, Merna 6.0 minutes. We plan 18.5 minutes, which 
 
 ## Run of show
 
+Every dashboard we open is the "(Merna edit)" copy in AJ's workspace: same data and charts as the originals, with pastel colours, and on Dashboard 1 the three views the rubric names. Their links are kept in one place, the README section "Demo dashboards".
+
 | # | Clock | Who | What we show | Where | Min |
 | ---: | --- | --- | --- | --- | ---: |
 | 1 | 0:00 to 1:30 | AJ | The question: where Olist breaks its delivery promise, what it costs, what to fix first. Three datasets, 95,901 judged orders, 8.6% broken. | Slides 1 and 2 | 1.5 |
 | 2 | 1:30 to 5:00 | Ruby | The pipeline, live. Catalog Explorer: `olist.raw` (13 files, all text), Silver plus the quarantine table with its reason column, Gold star schema. Then the four data traps (date with no time, wrong grain joins, duplicate reviews, the August 2018 cutoff). | Databricks: Catalog, `sql/03_silver.sql`, slide 4 | 3.5 |
 | 3 | 5:00 to 6:30 | Merna | Making the pipeline safe to rerun. The MERGE on `fact_orders`: it updates changed rows, inserts new ones and deletes rows the source no longer has. The replay of a later extract (6,532 orders and 9,000 reviews inserted, 2,023 orders updated, a second run changes 0 rows). Check 25 (merged tables equal a full rebuild) and check 26 (no schema drift). `DESCRIBE HISTORY` on a Gold table to show Delta keeps every version. | SQL editor, `sql/04_gold.sql`, `docs/merge_replay.md` | 1.5 |
-| 4 | 6:30 to 9:30 | Merna | Dashboard 1, "What broken promises cost". KPIs (8.6% broken, 36.7% of 1 and 2 star reviews follow a broken promise, 4.29 vs 2.18 stars). Then the three views the rubric names: **Customer Insights** (score by days before or after the promised day), **Item Performance** (broken rate by category, with a hidden filter that drops null or unknown categories and those under 100 orders; say this out loud), **Trend Line** (broken rate by month, months with 500+ orders). Change one filter live. | Dashboard 1 | 3.0 |
-| 5 | 9:30 to 12:30 | AJ | Dashboard 2, "Where promises break". Sao Paulo to Rio: 17.1% broken, 678 above expected, more than the next nine routes together (637). Busy months (Nov 2017, Feb and Mar 2018) and the two kinds of fix. Promising 3 days later only takes 8.6% to 6.6%. | Dashboard 2 | 3.0 |
-| 6 | 12:30 to 14:00 | Merna | Dashboard 3, "Where local sellers would help". Rio: high demand, 8.5 sellers per million vs 35, local orders break 7.7% vs 17.1% from Sao Paulo. | Dashboard 3 | 1.5 |
-| 7 | 14:00 to 16:00 | Ruby | Can we trust it? The trust page: all 26 checks pass, 3 of 415 thousand rows set aside. Then the weekly job, where the checks gate the dashboard refresh (a failed check stops the run and emails us), and the Sao Paulo to Rio alert. | Dashboard 2 page 2, Jobs | 2.0 |
+| 4 | 6:30 to 9:30 | Merna | Dashboard 1 (Merna edit), "What broken promises cost". KPIs (8.6% broken, 36.7% of 1 and 2 star reviews follow a broken promise, 4.29 vs 2.18 stars). Then the three views the rubric names: **Customer Insights** (score by days before or after the promised day), **Item Performance** (broken rate by category, with a hidden filter that drops null or unknown categories and those under 100 orders; say this out loud), **Trend Line** (broken rate by month, months with 500+ orders). Change one filter live. | Olist 1 (Merna edit) | 3.0 |
+| 5 | 9:30 to 12:30 | AJ | Dashboard 2 (Merna edit), "Where promises break". Sao Paulo to Rio: 17.1% broken, 678 above expected, more than the next nine routes together (637). Busy months (Nov 2017, Feb and Mar 2018) and the two kinds of fix. Promising 3 days later only takes 8.6% to 6.6%. | Dashboard 2 | 3.0 |
+| 6 | 12:30 to 14:00 | Merna | Dashboard 3 (Merna edit), "Where local sellers would help". Rio: high demand, 8.5 sellers per million vs 35, local orders break 7.7% vs 17.1% from Sao Paulo. | Dashboard 3 | 1.5 |
+| 7 | 14:00 to 16:00 | Ruby | Can we trust it? The trust page: all 26 checks pass, 3 of 415 thousand rows set aside. Then the weekly job, where the checks gate the dashboard refresh (a failed check stops the run and emails us), and the Sao Paulo to Rio alert. | Olist 2 (Merna edit) page 3, Jobs | 2.0 |
 | 8 | 16:00 to 17:00 | AJ | Ask Olist (Genie, our AI bonus). Ask one tested question live, "Compare Rio with Sao Paulo", and point at the SQL it ran. | Genie space | 1.0 |
 | 9 | 17:00 to 18:00 | Ruby | What Olist should do next: one action each for Customer Experience (a delay notice before the review survey), Logistics (Sao Paulo to Rio carriers and busy season capacity), and Seller Acquisition (a Rio recruiting pilot). | Slide 12 | 1.0 |
 | 10 | 18:00 to 18:30 | AJ | What the data cannot tell us (correlation, no carrier data, busy months found in the same data, the 2018 cutoff). Thank you, questions. | Slide 13 | 0.5 |
@@ -30,10 +32,10 @@ Open every tab before we start, in this order, in one browser window:
 1. The deck (`deliverables/olist_presentation.pptx`), on slide 1
 2. Databricks Catalog Explorer on `olist.raw`
 3. SQL editor with the `fact_orders` MERGE and `DESCRIBE HISTORY` queries already typed
-4. Dashboard 1, published view
-5. Dashboard 2, page 1
-6. Dashboard 3
-7. Dashboard 2, page 2 (Can we trust it)
+4. Olist 1 (Merna edit), published view
+5. Olist 2 (Merna edit), page 1
+6. Olist 3 (Merna edit)
+7. Olist 2 (Merna edit), page 3 (Can we trust it)
 8. Jobs page for the weekly rebuild job
 9. Ask Olist (Genie) with the question typed but not sent
 

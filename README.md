@@ -10,7 +10,7 @@
 | Databricks lakehouse: curated Unity Catalog tables | catalog `olist` (schemas `raw` and `analytics`), see "In Databricks" below |
 | SQL workflow, the transformation layer | `sql/00_setup.sql` to `sql/07_dashboard_views.sql`; files 03 to 07 also run in order as the Databricks job "Olist rebuild: Silver to dashboards", and 03 and 04 apply changes with MERGE. `sql/08_robustness.sql` and `sql/09_alert_sp_rj.sql` (the alert's query) are read-only; `sql/10_merge_replay.sql` replays a later extract to show the MERGE at work; `sql/11_review_topics.sql` labels the bad reviews with Databricks AI Functions |
 | Final project documentation | `deliverables/olist_final_documentation.docx`: overview, lineage, metric dictionary, data dictionary, data quality log, AI usage log |
-| Dashboard files: 3 dashboards, 5 pages, 30 visuals | `dashboards/*.lvdash.json`, published in Databricks AI/BI (accepted by the professor in place of Power BI) |
+| Dashboard files: 3 dashboards, 5 pages, 30 visuals | `dashboards/*.lvdash.json`, published in Databricks AI/BI (accepted by the professor in place of Power BI). The live demo uses their "(Merna edit)" copies, see "Demo dashboards" below |
 | Final presentation, within 20 minutes with the live demo | `deliverables/olist_presentation.pptx` (13 slides, speaker notes), outline in `docs/presentation_outline.md` |
 | Live walkthrough plan: run of show, demo clicks, backup, Q&A prep | `docs/walkthrough_plan.md` |
 | Contribution log, one page | `deliverables/olist_contribution_log.docx`, source `docs/contribution_log.md`; names follow the team's split, each of us checks our own rows |
@@ -75,7 +75,7 @@ Two paths depend on the machine: `NODE_PATH` must point at a folder where `pptxg
 3. Each of us submits a peer evaluation, as the rubric asks.
 4. Run `python3 tools/make_submission.py` and upload the files in `../olist_submission/`, or the zip.
 5. If a PDF is required, open each Office file in Word or PowerPoint and save it as PDF there, so the fonts stay exact.
-6. On demo day, open the three published dashboards and click refresh once, so the SQL warehouse is running before the talk, and run `python3 tools/save_fallback.py` the day before, so `../olist_fallback/index.html` holds a current snapshot in case the warehouse is slow or offline.
+6. On demo day, open the three "(Merna edit)" demo dashboards (see "Demo dashboards" below) and click refresh once, so the SQL warehouse is running before the talk, and run `python3 tools/save_fallback.py` the day before, so `../olist_fallback/index.html` holds a current snapshot in case the warehouse is slow or offline.
 
 ## How to run it
 
@@ -109,7 +109,19 @@ Published in the Databricks workspace on 2026-11-24 and checked page by page in 
 | Olist 2 - Where promises break | Head of Logistics | 3: the routes, item performance, and "Can we trust it" |
 | Olist 3 - Where local sellers would help | Head of Seller Acquisition | 1 |
 
-They read only the metric view `delivery_metrics`, the views of `07_dashboard_views.sql`, two check views and `review_topic_share`, so they do no calculation. The course's three required views are the trend line (Dashboard 2, "Broken-promise rate by month and area"), item performance (Dashboard 2's second page) and customer insights (Dashboards 1 and 3). Readers filter by month, region, state and category; two filters are ours and hidden from them (the analysis window and the judged-order rule inside the metric view, and the 15 largest categories on the item charts); a parameter sets how many days later the promise would be; hovering over a route, category or region shows a sentence written in SQL; clicking a bar filters the rest of its page; and every dashboard opens the Ask Olist Genie space. Colour works the same way on every page: gray is context, red sets broken promises against kept or later ones, and blue marks what a chart's note talks about; the tables colour only the fix type and the check results. Every headline card sits next to its comparison. Published dashboards show cached results until someone clicks refresh. AJ, Ruby and Merna can open and edit them; anyone else must first be added to the workspace and then shared from the dashboard's Share button, or can import the `.lvdash.json` files into another workspace.
+### Demo dashboards: the "(Merna edit)" copies
+
+For the live demo on 2026-12-03 we open three copies of these dashboards in the same workspace, each named like its original with "(Merna edit)" at the end. This table is the one place their links are kept; every other document refers to them by name.
+
+| Demo dashboard | What differs from the original | Link |
+| --- | --- | --- |
+| Olist 1 - What broken promises cost (Merna edit) | Carries the three views the rubric names, with the rubric's words in the chart titles: "Trend Line:", "Item Performance:" and "Customer Insights:". Pastel colours | TODO: paste URL |
+| Olist 2 - Where promises break (Merna edit) | A recoloured copy of the original, same pages and charts | TODO: paste URL |
+| Olist 3 - Where local sellers would help (Merna edit) | A recoloured copy of the original, same charts | TODO: paste URL |
+
+The "(Merna edit)" titles and colours (kept `#7FB8B0`, broken `#E8907E`, others `#A8C5A0`, `#E6D3A3`, `#9DB4CF`) were set in the Databricks dashboard editor and live only in Databricks. The `dashboards/*.lvdash.json` files and `dashboards/build_dashboards.py` build the originals above, not the copies, so running `tools/deploy_dashboards.py` does not touch the copies.
+
+They read only the metric view `delivery_metrics`, the views of `07_dashboard_views.sql`, two check views and `review_topic_share`, so they do no calculation. The course's three required views are shown together on the demo copy of Dashboard 1, "Olist 1 - What broken promises cost (Merna edit)", titled "Trend Line:", "Item Performance:" and "Customer Insights:". In the originals they are the trend line (Dashboard 2, "Broken-promise rate by month and area"), item performance (Dashboard 2's second page) and customer insights (Dashboards 1 and 3). Readers filter by month, region, state and category; two filters are ours and hidden from them (the analysis window and the judged-order rule inside the metric view, and the 15 largest categories on the item charts); a parameter sets how many days later the promise would be; hovering over a route, category or region shows a sentence written in SQL; clicking a bar filters the rest of its page; and every dashboard opens the Ask Olist Genie space. Colour works the same way on every page: gray is context, red sets broken promises against kept or later ones, and blue marks what a chart's note talks about; the tables colour only the fix type and the check results. Every headline card sits next to its comparison. Published dashboards show cached results until someone clicks refresh. AJ, Ruby and Merna can open and edit them; anyone else must first be added to the workspace and then shared from the dashboard's Share button, or can import the `.lvdash.json` files into another workspace.
 
 ## Design document numbers
 
