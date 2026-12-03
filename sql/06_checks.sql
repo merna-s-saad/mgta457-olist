@@ -27,7 +27,10 @@
 --           and the gate (section 4) was added. Revised with Claude,
 --           2026-12-02: check 25, the merged tables equal a full
 --           rebuild, and three design-document numbers on the item
---           performance page.
+--           performance page. Revised with Claude, 2026-12-02:
+--           check 26, no schema drift between the six merged tables
+--           and their staging views (Merna's check, ported from her
+--           fork to the team MERGE).
 --           Reviewed and understood by: TODO name
 -- ============================================================
 
@@ -408,7 +411,44 @@ CROSS JOIN (SELECT COUNT(*) n FROM (
 CROSS JOIN (SELECT COUNT(*) n FROM (
         (SELECT * FROM olist.analytics.stg_fact_order_items EXCEPT ALL SELECT * FROM olist.analytics.fact_order_items)
         UNION ALL
-        (SELECT * FROM olist.analytics.fact_order_items EXCEPT ALL SELECT * FROM olist.analytics.stg_fact_order_items))) fi;
+        (SELECT * FROM olist.analytics.fact_order_items EXCEPT ALL SELECT * FROM olist.analytics.stg_fact_order_items))) fi
+
+UNION ALL
+-- 26. No schema drift: each of the six merged tables holds exactly the
+--     columns of the staging view that feeds its MERGE. The tables are
+--     made once (CREATE TABLE IF NOT EXISTS) and then only merged, so a
+--     column added to or dropped from a staging SELECT in 03 or 04 is
+--     not carried into the table by itself. This names every such
+--     column, table by table, so the reason is plain. raw_row and
+--     quarantine_reason are left out of the views (the MERGE drops
+--     them), and is_latest_for_order out of silver_order_reviews (the
+--     MERGE adds it).
+SELECT 26, 'no schema drift: merged tables hold exactly the columns of their staging views',
+  CASE WHEN COUNT(*) = 0 THEN 'PASS' ELSE 'FAIL' END,
+  concat(COUNT(*), ' column differences: ',
+         COALESCE(NULLIF(concat_ws(', ', array_sort(collect_list(concat(tbl, '.', col, ' ', side)))), ''),
+                  'none'))
+FROM (
+  WITH pairs AS (
+    SELECT * FROM VALUES
+      ('stg_orders', 'silver_orders'), ('stg_order_items', 'silver_order_items'),
+      ('stg_order_payments', 'silver_order_payments'), ('stg_order_reviews', 'silver_order_reviews'),
+      ('stg_fact_orders', 'fact_orders'), ('stg_fact_order_items', 'fact_order_items') AS p(src, tbl)),
+  cols AS (
+    SELECT table_name, column_name FROM olist.information_schema.columns
+    WHERE table_schema = 'analytics'),
+  v AS (
+    SELECT p.tbl, c.column_name AS col FROM pairs p JOIN cols c ON c.table_name = p.src
+    WHERE c.column_name NOT IN ('raw_row', 'quarantine_reason')),
+  t AS (
+    SELECT p.tbl, c.column_name AS col FROM pairs p JOIN cols c ON c.table_name = p.tbl
+    WHERE NOT (p.tbl = 'silver_order_reviews' AND c.column_name = 'is_latest_for_order'))
+  -- in the view, missing from the table: a column added to a SELECT
+  SELECT v.tbl, v.col, 'only in the view' AS side FROM v LEFT ANTI JOIN t ON t.tbl = v.tbl AND t.col = v.col
+  UNION ALL
+  -- in the table, gone from the view: a column dropped from a SELECT
+  SELECT t.tbl, t.col, 'only in the table' FROM t LEFT ANTI JOIN v ON v.tbl = t.tbl AND v.col = t.col
+) AS d;
 
 SELECT * FROM olist.analytics.pipeline_checks ORDER BY check_no;
 

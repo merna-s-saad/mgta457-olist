@@ -12,7 +12,9 @@
 | Final project documentation | `deliverables/olist_final_documentation.docx`: overview, lineage, metric dictionary, data dictionary, data quality log, AI usage log |
 | Dashboard files: 3 dashboards, 5 pages, 30 visuals | `dashboards/*.lvdash.json`, published in Databricks AI/BI (accepted by the professor in place of Power BI) |
 | Final presentation, within 20 minutes with the live demo | `deliverables/olist_presentation.pptx` (13 slides, speaker notes), outline in `docs/presentation_outline.md` |
-| Contribution log, one page | `deliverables/olist_contribution_log.docx`, source `docs/contribution_log.md`; each of us fills in our own name |
+| Live walkthrough plan: run of show, demo clicks, backup, Q&A prep | `docs/walkthrough_plan.md` |
+| Contribution log, one page | `deliverables/olist_contribution_log.docx`, source `docs/contribution_log.md`; names follow the team's split, each of us checks our own rows |
+| Repo map and Tableau version | `CODEMAP.md` (where everything is), `tableau_data/BUILD_GUIDE.md` (the dashboards rebuilt in Tableau Public) |
 
 ## The data
 
@@ -44,7 +46,7 @@ What `olist.analytics` holds:
 | Gold (`04_gold.sql`) | `fact_orders` (one row per order, with a flag for reviews whose text says the parcel was late or missing), `fact_order_items` (one row per item line), both MERGEd from their staging views `stg_fact_orders` and `stg_fact_order_items`; `dim_date`, `dim_state`, `dim_seller`, `dim_product`; `gold_months` (busy-month rule), `gold_routes` (ranked routes and fix type), `gold_states` (population measures); 9 primary and 15 foreign keys declared in Unity Catalog |
 | Metric view (`05_metric_view.sql`) | `delivery_metrics`: every rate a dashboard filter recalculates |
 | Dashboard views (`07_dashboard_views.sql`) | `route_list`, `state_view`, `region_fairness`, `category_view` (item performance), `promise_shift` (the days-later parameter), `deliveries_per_month`, `quarantine_summary` |
-| Checks (`06_checks.sql`) | `pipeline_checks` (25 checks; every row should say PASS, and the file's last statement fails the run if one does not), `silver_rule_counts` (rows each rule touched, for the trust page), `design_doc_numbers` (the design document's results recomputed from Gold) |
+| Checks (`06_checks.sql`) | `pipeline_checks` (26 checks, 26 being the schema drift check; every row should say PASS, and the file's last statement fails the run if one does not), `silver_rule_counts` (rows each rule touched, for the trust page), `design_doc_numbers` (the design document's results recomputed from Gold) |
 | AI labels (`11_review_topics.sql`) | `review_topics` (what each 1-2 star review with text complains about, labelled by `ai_classify`), `review_topic_share` (the shares Dashboard 1 shows) |
 
 ## Documents and how they are built

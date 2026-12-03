@@ -57,7 +57,7 @@ COLS = [
                               ("gold_months", "busy-month rule"), ("gold_routes", "409 routes, fix type"),
                               ("gold_states", "per-resident measures")]),
     ("Metrics, checks (05-11)", "#0B84A5", [("delivery_metrics", "metric view (05): the rates"),
-                                               ("pipeline_checks", "25 checks, all PASS (06)"),
+                                               ("pipeline_checks", "26 checks, all PASS (06)"),
                                                ("silver_rule_counts", "rows per rule (06)"),
                                                ("design_doc_numbers", "59 of 59 match (06)"),
                                                ("route_list, state_view", "dashboard views (07)"),
