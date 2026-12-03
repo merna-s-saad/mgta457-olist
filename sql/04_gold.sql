@@ -12,8 +12,11 @@
 --             gold_routes   ranked routes with their fix type
 --             gold_states   population-based measures by state
 --           Section 10 declares the primary and foreign keys.
--- Run:      After 03_silver.sql. Rebuilds every Gold table. Safe to
---           rerun. Then 05_metric_view.sql and 06_checks.sql.
+-- Run:      After 03_silver.sql. MERGEs the two fact tables from
+--           their staging views (stg_fact_order_items, stg_fact_orders)
+--           and rebuilds the dimensions and the three rule tables. Safe
+--           to rerun: a second run changes no fact row. Then
+--           05_metric_view.sql and 06_checks.sql.
 -- AI use:   Drafted with Claude (Anthropic), 2026-11-24. Every
 --           definition was tested against the numbers in
 --           docs/design_doc.md before it was written here.
@@ -22,7 +25,9 @@
 --           empty (see docs/ai_usage.md). Revised with Claude,
 --           2026-11-24: the keys of section 10 declared. Revised with
 --           Claude, 2026-11-26: fact_orders flags reviews whose text
---           says the parcel was late, slow or missing.
+--           says the parcel was late, slow or missing. Revised with
+--           Claude, 2026-12-02: the two fact tables are merged (MERGE)
+--           instead of rebuilt.
 --           Reviewed and understood by: TODO name
 -- ============================================================
 
@@ -41,6 +46,16 @@
 --                 not delivered at all.
 --   Route         seller state > customer state, only for orders whose
 --                 items all come from one seller (rule 13).
+--
+-- Merge or rebuild. The two fact tables hold one row per order and per
+-- item line, and an order changes after it is bought (delivered later,
+-- reviewed later), so they are MERGEd like the Silver order tables
+-- (see 03_silver.sql): each is created once from its staging view, a
+-- changed row is updated, a new one inserted, a row gone from Silver
+-- deleted, and an unchanged row left alone. The dimensions are small
+-- lists read whole from Silver, and in each rule table (months, routes,
+-- states) every row sums many orders, so one changed order can move any
+-- of them: these are rebuilt, which takes seconds.
 
 -- ------------------------------------------------------------
 -- 1. dim_state: one row per state (27), from IBGE.
@@ -95,10 +110,11 @@ FROM olist.analytics.silver_products;
 -- ------------------------------------------------------------
 -- 4. fact_order_items: one row per item line.
 --    Key: order_id + order_item_id. Carries the seller's deadline to
---    hand the item to the carrier (assumption A3).
+--    hand the item to the carrier (assumption A3). The staging view
+--    holds the query; the table is merged from it.
 -- ------------------------------------------------------------
-CREATE OR REPLACE TABLE olist.analytics.fact_order_items
-COMMENT 'Gold fact. One row per item line (order_id + order_item_id): product, seller, price, freight and the seller''s deadline to hand the item to the carrier.'
+CREATE OR REPLACE VIEW olist.analytics.stg_fact_order_items
+COMMENT 'Staging for Gold. One row per item line, as fact_order_items should hold it; fact_order_items is merged from this view.'
 AS
 SELECT
   i.order_id,
@@ -118,6 +134,27 @@ JOIN olist.analytics.silver_orders    AS o  ON o.order_id    = i.order_id
 JOIN olist.analytics.silver_customers AS c  ON c.customer_id = o.customer_id
 JOIN olist.analytics.silver_sellers   AS se ON se.seller_id  = i.seller_id;
 
+CREATE TABLE IF NOT EXISTS olist.analytics.fact_order_items
+COMMENT 'Gold fact. One row per item line (order_id + order_item_id): product, seller, price, freight and the seller''s deadline to hand the item to the carrier.'
+AS
+SELECT * FROM olist.analytics.stg_fact_order_items WHERE false;
+
+MERGE INTO olist.analytics.fact_order_items AS t
+USING olist.analytics.stg_fact_order_items AS s
+ON t.order_id = s.order_id AND t.order_item_id = s.order_item_id
+WHEN MATCHED AND NOT (
+      t.product_id <=> s.product_id AND t.seller_id <=> s.seller_id AND
+      t.seller_state <=> s.seller_state AND
+      t.customer_state <=> s.customer_state AND
+      t.purchase_date <=> s.purchase_date AND
+      t.shipping_limit_ts <=> s.shipping_limit_ts AND t.price <=> s.price AND
+      t.freight_value <=> s.freight_value AND
+      t.flag_deadline_after_2018 <=> s.flag_deadline_after_2018 AND
+      t.flag_several_sellers <=> s.flag_several_sellers
+    ) THEN UPDATE SET *
+WHEN NOT MATCHED THEN INSERT *
+WHEN NOT MATCHED BY SOURCE THEN DELETE;
+
 -- ------------------------------------------------------------
 -- 5. fact_orders: one row per order. Key: order_id.
 --    Each CTE adds one piece at the order grain BEFORE the join, so
@@ -125,9 +162,10 @@ JOIN olist.analytics.silver_sellers   AS se ON se.seller_id  = i.seller_id;
 --      items     item count, value, sellers and the seller deadline
 --      payments  total paid
 --      review    the latest review only (rule 18)
+--    The staging view holds the query; the table is merged from it.
 -- ------------------------------------------------------------
-CREATE OR REPLACE TABLE olist.analytics.fact_orders
-COMMENT 'Gold fact. One row per order: promise, delivery, broken-promise outcome, latest review, route (single-seller orders) and the flags that keep a measure honest.'
+CREATE OR REPLACE VIEW olist.analytics.stg_fact_orders
+COMMENT 'Staging for Gold. One row per order, as fact_orders should hold it; fact_orders is merged from this view.'
 AS
 WITH items AS (
   SELECT
@@ -323,6 +361,59 @@ SELECT
         AND NOT j.flag_carrier_before_purchase
        THEN j.carrier_ts <= j.seller_deadline_ts END             AS handed_over_by_deadline
 FROM judged AS j;
+
+CREATE TABLE IF NOT EXISTS olist.analytics.fact_orders
+COMMENT 'Gold fact. One row per order: promise, delivery, broken-promise outcome, latest review, route (single-seller orders) and the flags that keep a measure honest.'
+AS
+SELECT * FROM olist.analytics.stg_fact_orders WHERE false;
+
+MERGE INTO olist.analytics.fact_orders AS t
+USING olist.analytics.stg_fact_orders AS s
+ON t.order_id = s.order_id
+WHEN MATCHED AND NOT (
+      t.customer_id <=> s.customer_id AND
+      t.customer_unique_id <=> s.customer_unique_id AND
+      t.customer_state <=> s.customer_state AND
+      t.order_status <=> s.order_status AND t.purchase_ts <=> s.purchase_ts AND
+      t.purchase_date <=> s.purchase_date AND t.approved_ts <=> s.approved_ts AND
+      t.carrier_ts <=> s.carrier_ts AND t.delivered_ts <=> s.delivered_ts AND
+      t.delivered_date <=> s.delivered_date AND
+      t.promised_date <=> s.promised_date AND t.item_count <=> s.item_count AND
+      t.item_value <=> s.item_value AND t.freight_value <=> s.freight_value AND
+      t.payment_value <=> s.payment_value AND t.seller_count <=> s.seller_count AND
+      t.seller_id <=> s.seller_id AND t.seller_state <=> s.seller_state AND
+      t.seller_deadline_ts <=> s.seller_deadline_ts AND
+      t.category <=> s.category AND t.review_id <=> s.review_id AND
+      t.review_score <=> s.review_score AND
+      t.review_creation_date <=> s.review_creation_date AND
+      t.review_answer_ts <=> s.review_answer_ts AND
+      t.has_review_text <=> s.has_review_text AND
+      t.review_says_late_or_missing <=> s.review_says_late_or_missing AND
+      t.flag_several_sellers <=> s.flag_several_sellers AND
+      t.flag_delivered_without_date <=> s.flag_delivered_without_date AND
+      t.flag_canceled_with_delivery <=> s.flag_canceled_with_delivery AND
+      t.flag_carrier_before_purchase <=> s.flag_carrier_before_purchase AND
+      t.flag_carrier_before_approval <=> s.flag_carrier_before_approval AND
+      t.flag_delivered_before_carrier <=> s.flag_delivered_before_carrier AND
+      t.flag_outside_full_months <=> s.flag_outside_full_months AND
+      t.is_in_window <=> s.is_in_window AND t.is_judged <=> s.is_judged AND
+      t.is_broken <=> s.is_broken AND
+      t.is_broken_if_3_days_later <=> s.is_broken_if_3_days_later AND
+      t.days_vs_promise <=> s.days_vs_promise AND
+      t.delivery_days <=> s.delivery_days AND
+      t.days_to_carrier <=> s.days_to_carrier AND
+      t.days_carrier_to_customer <=> s.days_carrier_to_customer AND
+      t.promised_days <=> s.promised_days AND
+      t.promise_bucket <=> s.promise_bucket AND
+      t.promise_bucket_order <=> s.promise_bucket_order AND
+      t.delivery_time_band <=> s.delivery_time_band AND t.route <=> s.route AND
+      t.is_local_seller <=> s.is_local_seller AND
+      t.is_low_review <=> s.is_low_review AND
+      t.reviewed_before_arrival <=> s.reviewed_before_arrival AND
+      t.handed_over_by_deadline <=> s.handed_over_by_deadline
+    ) THEN UPDATE SET *
+WHEN NOT MATCHED THEN INSERT *
+WHEN NOT MATCHED BY SOURCE THEN DELETE;
 
 -- ------------------------------------------------------------
 -- 6. gold_months: one row per month from January 2017 to August
@@ -548,9 +639,27 @@ LEFT JOIN funnel        AS fu ON fu.state = st.state;
 --     without RELY, so no query result ever depends on them.
 --     CREATE OR REPLACE drops a table's keys and every foreign key
 --     that points at it, so they are declared here, at the end,
---     after every table above has been rebuilt. A primary key column
---     has to be NOT NULL first.
+--     after every table above has been rebuilt. The two fact tables
+--     are merged, not rebuilt, so their own keys outlive a run: they
+--     are dropped first (foreign keys before the primary key they
+--     point at) and declared again with the others. A primary key
+--     column has to be NOT NULL first.
 -- ------------------------------------------------------------
+ALTER TABLE olist.analytics.fact_order_items DROP CONSTRAINT IF EXISTS fact_order_items_order_fk;
+ALTER TABLE olist.analytics.fact_order_items DROP CONSTRAINT IF EXISTS fact_order_items_product_fk;
+ALTER TABLE olist.analytics.fact_order_items DROP CONSTRAINT IF EXISTS fact_order_items_seller_fk;
+ALTER TABLE olist.analytics.fact_order_items DROP CONSTRAINT IF EXISTS fact_order_items_seller_state_fk;
+ALTER TABLE olist.analytics.fact_order_items DROP CONSTRAINT IF EXISTS fact_order_items_customer_state_fk;
+ALTER TABLE olist.analytics.fact_order_items DROP CONSTRAINT IF EXISTS fact_order_items_purchase_date_fk;
+ALTER TABLE olist.analytics.fact_orders DROP CONSTRAINT IF EXISTS fact_orders_customer_state_fk;
+ALTER TABLE olist.analytics.fact_orders DROP CONSTRAINT IF EXISTS fact_orders_seller_state_fk;
+ALTER TABLE olist.analytics.fact_orders DROP CONSTRAINT IF EXISTS fact_orders_seller_fk;
+ALTER TABLE olist.analytics.fact_orders DROP CONSTRAINT IF EXISTS fact_orders_purchase_date_fk;
+ALTER TABLE olist.analytics.fact_orders DROP CONSTRAINT IF EXISTS fact_orders_promised_date_fk;
+ALTER TABLE olist.analytics.fact_orders DROP CONSTRAINT IF EXISTS fact_orders_delivered_date_fk;
+ALTER TABLE olist.analytics.fact_order_items DROP CONSTRAINT IF EXISTS fact_order_items_pk;
+ALTER TABLE olist.analytics.fact_orders DROP CONSTRAINT IF EXISTS fact_orders_pk;
+
 ALTER TABLE olist.analytics.dim_state ALTER COLUMN state SET NOT NULL;
 ALTER TABLE olist.analytics.dim_state ADD CONSTRAINT dim_state_pk PRIMARY KEY (state);
 ALTER TABLE olist.analytics.dim_seller ALTER COLUMN seller_id SET NOT NULL;

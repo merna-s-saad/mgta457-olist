@@ -1,4 +1,11 @@
 {
+  "uiSettings": {
+    "genieSpace": {
+      "isEnabled": true,
+      "overrideId": "01f1e9b5d8c91672b7fa47fafc1753dd",
+      "enablementMode": "ENABLED"
+    }
+  },
   "datasets": [
     {
       "name": "metrics",

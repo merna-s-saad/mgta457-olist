@@ -7,6 +7,8 @@
 - Rule 21 changes 3 seller cities and no customer city: one "são paulo" typed with a separate accent mark, and two "santa barbara d´oeste" with an accent where the apostrophe belongs. Most accents (73,442 rows) are in geolocation, whose city Silver does not keep.
 - Rule 28 counts 67 rows, not 60: besides the 60 leads with no origin, it covers the 7 closed deals with no segment (1) or no lead type (6).
 
+**2026-12-02: the four order tables are merged, not rebuilt.** `silver_orders`, `silver_order_items`, `silver_order_payments` and `silver_order_reviews` are created once and then kept up to date with MERGE from their staging views, so a new extract updates the rows that changed, inserts new and late ones, and deletes those gone or newly set aside, while an unchanged row is left alone. The rules and their counts below do not change: check 25 proves on every build that each merged table holds exactly the rows a full rebuild would give, and `docs/merge_replay.md` shows the MERGE catching up from an earlier extract.
+
 This follows the steps the professor described for the Silver layer: define the grain and key of each table, find duplicates and invalid or missing values, decide what to keep or quarantine, give the reason for each rule, and state our assumptions.
 
 ## Grain and key of every table

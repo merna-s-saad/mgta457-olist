@@ -278,6 +278,7 @@ View. Dashboard 2. Routes with excess broken promises, ranked, with rate, margin
 | `broken_pct_outside_busy_months` | double | Broken rate outside busy months, percent. |
 | `fix_type` | string | Both, Lasting fix, Busy-season plan or Watch (excess but fewer than 100 orders, or neither test met). The list holds only routes with excess broken promises. |
 | `first_step` | string | Suggested first step for the fix type; empty when no fix is needed. |
+| `summary` | string | One sentence that says what the row means; the dashboard table shows it when a reader hovers over the name. |
 
 ### state_view
 
@@ -305,9 +306,45 @@ View. Dashboard 2, trust page. Broken-promise rate by customer region with its 9
 | --- | --- | --- |
 | `region` | string | IBGE region in English: North, Northeast, Southeast, South, Center-West. |
 | `judged_orders` | bigint | Judged orders of the region's customers. |
-| `broken_orders` | bigint | Broken promises. |
+| `broken_orders` | bigint | Broken promises of the region's customers. |
 | `broken_pct` | double | Broken rate, percent (0 to 100). |
 | `margin_pts` | double | 95% margin, percentage points. |
+| `summary` | string | One sentence that says what the row means; the dashboard table shows it when a reader hovers over the name. |
+
+### category_view
+
+View. Dashboard 2, item performance. One row per product category: judged orders, broken-promise rate with its margin, excess broken promises, average review when kept and when broken, median delivery days and rank by orders.
+
+| Column | Type | Meaning |
+| --- | --- | --- |
+| `orders_rank` | int | Rank of the category by judged orders, largest first; the item charts keep ranks 1 to 15. |
+| `category` | string | Product category in English, with spaces for underscores. |
+| `judged_orders` | bigint | Judged orders whose first item is in the category. |
+| `broken_orders` | bigint | Broken promises among them. |
+| `broken_rate` | double | The category's broken-promise rate, as a fraction (the bar chart). |
+| `broken_pct` | double | The same rate on a 0 to 100 scale (the table). |
+| `margin_pts` | double | 95% margin of the rate, in percentage points. |
+| `excess_broken` | double | Broken promises minus what the national rate predicts for the category's judged orders. |
+| `avg_score_kept` | double | Average review of the category's kept promises. |
+| `avg_score_broken` | double | Average review of the category's broken promises. |
+| `stars_lost` | double | Average review of kept promises minus that of broken ones in the category. |
+| `median_delivery_days` | double | Median days from purchase to delivery in the category. |
+| `vs_national` | string | Above the national rate (the rate minus its margin is still above it), or Within its margin, or below. |
+| `summary` | string | One sentence that says what the row means; the dashboard table shows it when a reader hovers over the name. |
+
+### promise_shift
+
+View. Dashboard 2. Broken-promise rate by customer region now and if every promise were N days later, N from 0 to 10.
+
+| Column | Type | Meaning |
+| --- | --- | --- |
+| `customer_region` | string | Customer region, or All regions. |
+| `days_later` | int | Days added to every promise, 0 to 10; the dashboard's parameter picks one. |
+| `judged_orders` | bigint | Judged orders of the region. |
+| `broken_now` | bigint | Judged orders whose promise broke. |
+| `broken_later` | bigint | Judged orders still late with the promise that many days later, or never delivered. |
+| `broken_rate_now` | double | Broken-promise rate now, as a fraction. |
+| `broken_rate_later` | double | Broken-promise rate with the later promise, as a fraction. |
 
 ### deliveries_per_month
 
@@ -326,6 +363,31 @@ View. Dashboard 2, trust page. Rows set aside in Silver, by table and reason.
 | --- | --- | --- |
 | `table_and_reason` | string | Source table and quarantine reason. |
 | `row_count` | bigint | Rows. |
+
+## AI review topics (11_review_topics.sql)
+
+### review_topics
+
+Table. What each 1-2 star review with text (judged orders, latest review) complains about, labelled by ai_classify: late or missing delivery; damaged, defective or wrong product; other complaint.
+
+| Column | Type | Meaning |
+| --- | --- | --- |
+| `review_id` | string | Review id. One review can cover several orders bought together. |
+| `order_id` | string | Order id. |
+| `topic` | string | What the review complains about, by ai_classify: late or missing delivery; damaged, defective or wrong product; other complaint. |
+| `labeled_on` | date | Day the model labelled the review. |
+
+### review_topic_share
+
+View. Dashboard 1. Share of each AI-labelled topic among 1-2 star reviews with text, for kept and broken promises, with the word list share for comparison.
+
+| Column | Type | Meaning |
+| --- | --- | --- |
+| `promise` | string | Promise kept or Promise broken. |
+| `topic` | string | What the review complains about, by ai_classify: late or missing delivery; damaged, defective or wrong product; other complaint. |
+| `reviews` | bigint | 1-2 star reviews with text in the group. |
+| `share` | double | Share of the group's reviews with this topic, as a fraction. |
+| `word_list_share` | double | Share of the same reviews the Portuguese word list flags as late or missing, for comparison. |
 
 ## Checks
 
@@ -539,7 +601,7 @@ Table. Raw rows set aside by a Silver rule, from every table, with the reason an
 | `raw_row` | string | The raw row as JSON, so a person can look at it. |
 | `quarantined_at` | timestamp | When the build set it aside. |
 
-## Staging views (where the Silver rules live)
+## Staging views (where the Silver rules live, and the queries the two facts are merged from)
 
 ### stg_orders
 
@@ -623,3 +685,80 @@ View. Staging. Distinct raw geolocation points, typed. Feeds silver_geolocation 
 | `lng` | double | Longitude. |
 | `city` | string | City as written in geolocation. |
 | `state` | string | State as written in geolocation (not used; rule 27). |
+
+### stg_fact_orders
+
+View. Staging for Gold. One row per order, as fact_orders should hold it; fact_orders is merged from this view.
+
+| Column | Type | Meaning |
+| --- | --- | --- |
+| `order_id` | string | Order id. |
+| `customer_id` | string | Customer record on one order. The person is `customer_unique_id`. |
+| `customer_unique_id` | string | The person who bought (one person can have several `customer_id`). |
+| `customer_state` | string | Customer state. |
+| `order_status` | string | Status as recorded: delivered, shipped, canceled, unavailable, invoiced, processing, created, approved. |
+| `purchase_ts` | timestamp | When the order was bought. |
+| `purchase_date` | date | Day the order was bought. |
+| `approved_ts` | timestamp | When payment was approved. |
+| `carrier_ts` | timestamp | When the seller handed the order to the carrier. |
+| `delivered_ts` | timestamp | When the customer received the order. |
+| `delivered_date` | date | Day the customer received the order. |
+| `promised_date` | date | Delivery day promised at checkout. It has no time of day. |
+| `item_count` | bigint | Item lines in the order. |
+| `item_value` | decimal(20,2) | Sum of item prices, BRL. |
+| `freight_value` | decimal(20,2) | Freight charged, BRL. |
+| `payment_value` | decimal(20,2) | Amount paid, BRL. On `fact_orders`, all payments of the order summed (rule 15). |
+| `seller_count` | bigint | Distinct sellers in the order. |
+| `seller_id` | string | Seller id. On `fact_orders`, empty when several sellers shipped the order. |
+| `seller_state` | string | Seller state. On `fact_orders`, empty when several sellers shipped the order. |
+| `seller_deadline_ts` | timestamp | Latest item deadline, single-seller orders only; deadlines in 2019 or later left out. |
+| `category` | string | Product category in English (Portuguese when no translation, `unknown` when blank). On `fact_orders`, the first item's category. |
+| `review_id` | string | Review id. One review can cover several orders bought together. |
+| `review_score` | int | Stars, 1 to 5. On `fact_orders`, the order's latest review. |
+| `review_creation_date` | date | Day the review survey was sent. |
+| `review_answer_ts` | timestamp | When the customer answered the review. |
+| `has_review_text` | boolean | The latest review has a title or a comment. |
+| `review_says_late_or_missing` | boolean | The latest review's title or comment says the parcel was late, slow or missing, by a Portuguese word list (`04_gold.sql`); 95 of 100 matches read by hand were real delivery complaints. Empty when the review has no text. |
+| `flag_several_sellers` | boolean | Rule 13: items from two or more sellers, so the one carrier date cannot be credited to a seller. |
+| `flag_delivered_without_date` | boolean | Rule 4: status delivered but no delivery date. |
+| `flag_canceled_with_delivery` | boolean | Rule 5: canceled but has a delivery date. |
+| `flag_carrier_before_purchase` | boolean | Rule 6: carrier date before the purchase. |
+| `flag_carrier_before_approval` | boolean | Rule 7: carrier date before the approval. |
+| `flag_delivered_before_carrier` | boolean | Rule 8: delivered before the carrier date. |
+| `flag_outside_full_months` | boolean | Rule 9: bought before 2017 or after August 2018. |
+| `is_in_window` | boolean | Bought from 2017-01-01 and promised by 2018-08-31. |
+| `is_judged` | boolean | In window, not canceled or unavailable, and not one of the 8 orders marked delivered with no delivery date. An order that never arrived is judged. Every broken-promise rate counts these. |
+| `is_broken` | int | 1 when a judged order was not delivered by the end of the promised day, else 0. |
+| `is_broken_if_3_days_later` | int | 1 when it would still be broken with a promise 3 days later. |
+| `days_vs_promise` | int | Delivery day minus promised day: negative early, positive late. |
+| `delivery_days` | int | Days from purchase to delivery. |
+| `days_to_carrier` | int | Days from purchase to the carrier; empty when the carrier date is before the purchase. |
+| `days_carrier_to_customer` | int | Days from the carrier to the customer; empty when delivery is before the carrier date. |
+| `promised_days` | int | Days from purchase to the promised day. |
+| `promise_bucket` | string | Days early or late, grouped (Dashboard 1). |
+| `promise_bucket_order` | int | Sort order of `promise_bucket`, early to late. |
+| `delivery_time_band` | string | Delivery time by week (Dashboard 1). |
+| `route` | string | Seller state > customer state, single-seller orders only. |
+| `is_local_seller` | boolean | Seller in the customer's state; single-seller orders only. |
+| `is_low_review` | int | 1 when the latest review gives 1 or 2 stars. |
+| `reviewed_before_arrival` | boolean | The review was answered before delivery; delivered orders only. |
+| `handed_over_by_deadline` | boolean | The carrier date is on or before the seller's deadline. |
+
+### stg_fact_order_items
+
+View. Staging for Gold. One row per item line, as fact_order_items should hold it; fact_order_items is merged from this view.
+
+| Column | Type | Meaning |
+| --- | --- | --- |
+| `order_id` | string | Order id. |
+| `order_item_id` | int | Item line number within the order (1, 2, ...). |
+| `product_id` | string | Product id. |
+| `seller_id` | string | Seller id. On `fact_orders`, empty when several sellers shipped the order. |
+| `seller_state` | string | Seller state. On `fact_orders`, empty when several sellers shipped the order. |
+| `customer_state` | string | Customer state. |
+| `purchase_date` | date | Day the order was bought. |
+| `shipping_limit_ts` | timestamp | The seller's deadline to hand the item to the carrier. |
+| `price` | decimal(10,2) | Item price, BRL. |
+| `freight_value` | decimal(10,2) | Freight charged, BRL. |
+| `flag_deadline_after_2018` | boolean | Rule 12: seller deadline in 2019 or later. |
+| `flag_several_sellers` | boolean | Rule 13: items from two or more sellers, so the one carrier date cannot be credited to a seller. |

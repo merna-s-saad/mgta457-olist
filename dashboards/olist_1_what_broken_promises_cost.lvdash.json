@@ -1,9 +1,23 @@
 {
+  "uiSettings": {
+    "genieSpace": {
+      "isEnabled": true,
+      "overrideId": "01f1e9b5d8c91672b7fa47fafc1753dd",
+      "enablementMode": "ENABLED"
+    }
+  },
   "datasets": [
     {
       "name": "metrics",
       "displayName": "delivery_metrics",
       "asset_name": "olist.analytics.delivery_metrics"
+    },
+    {
+      "name": "topics",
+      "displayName": "topics",
+      "queryLines": [
+        "SELECT * FROM olist.analytics.review_topic_share"
+      ]
     }
   ],
   "pages": [
@@ -797,16 +811,123 @@
         },
         {
           "widget": {
-            "name": "c_note",
-            "multilineTextboxSpec": {
-              "lines": [
-                "**Read with care.** Every link between promises and reviews is a correlation. The cheap test it points to: a delay notice with a new date, sent before the review survey to customers whose parcel will miss. Judged orders: bought from January 2017 and promised by August 31, 2018, not canceled or unavailable, and not one of 8 marked delivered with no delivery date; an order that never arrived counts as broken. Each order counts its latest review once. Source: `olist.analytics.delivery_metrics`."
-              ]
+            "name": "c_topics",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "topics",
+                  "fields": [
+                    {
+                      "name": "promise",
+                      "expression": "`promise`"
+                    },
+                    {
+                      "name": "share",
+                      "expression": "`share`"
+                    },
+                    {
+                      "name": "reviews",
+                      "expression": "`reviews`"
+                    },
+                    {
+                      "name": "topic",
+                      "expression": "`topic`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "promise",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Promise",
+                  "axis": {
+                    "title": "Promise"
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "axis": {
+                    "title": "Share of 1-2 star reviews with text"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "fieldName": "share",
+                  "displayName": "Share of the reviews"
+                },
+                "extra": [
+                  {
+                    "fieldName": "reviews",
+                    "displayName": "Reviews"
+                  }
+                ],
+                "color": {
+                  "fieldName": "topic",
+                  "displayName": "Topic",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "late or missing delivery",
+                        "color": "#3A7DC9"
+                      },
+                      {
+                        "value": "damaged, defective or wrong product",
+                        "color": "#5F6368"
+                      },
+                      {
+                        "value": "other complaint",
+                        "color": "#919191"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "What the 1-2 star reviews are about, read by AI",
+                "showDescription": true,
+                "description": "Databricks ai_classify read the 10,035 reviews behind the cards above. On broken promises, 86% are about a late or missing parcel, so the word list's 66.4% is a floor. On kept promises, 58% are about a damaged, defective or wrong product: a second problem, for the sellers and the product team. Of 100 reviews the word list flags, we read 95 delivery complaints and the model labels 94; of 30 it misses, we read 18 and the model finds 16. The filters above do not apply to this chart."
+              },
+              "mark": {
+                "layout": "stack"
+              }
             }
           },
           "position": {
             "x": 0,
             "y": 16,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "c_note",
+            "multilineTextboxSpec": {
+              "lines": [
+                "**Read with care.** Every link between promises and reviews is a correlation. The cheap test it points to: a delay notice with a new date, sent before the review survey to customers whose parcel will miss. Judged orders: bought from January 2017 and promised by August 31, 2018, not canceled or unavailable, and not one of 8 marked delivered with no delivery date; an order that never arrived counts as broken. Each order counts its latest review once. Source: `olist.analytics.delivery_metrics`; the AI labels: `olist.analytics.review_topics`."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 23,
             "width": 6,
             "height": 2
           }

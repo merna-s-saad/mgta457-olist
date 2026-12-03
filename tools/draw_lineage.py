@@ -5,6 +5,7 @@ Row counts are those of the build of 2026-11-24; update them here if the data ch
 
 AI use: drafted with Claude (Anthropic), 2026-11-24, from the Chord project's script (see docs/ai_usage.md).
 Revised with Claude, 2026-11-26: the Genie space and the alert.
+Revised with Claude, 2026-12-02: MERGE, the item and days-later views, the AI review topics, 25 checks.
 """
 import os
 from PIL import Image, ImageDraw, ImageFont
@@ -39,33 +40,34 @@ COLS = [
                                            ("leads, closed_deals", "8,000 / 842"),
                                            ("ibge_population_2018, ibge_states", "27 states")]),
     ("Silver (03)", "#0E5E78", [("stg_ views", "typing, quarantine rules"),
-                                ("silver_orders", "99,441"),
-                                ("silver_order_items", "112,650"),
-                                ("silver_order_payments", "103,883"),
-                                ("silver_order_reviews", "99,224"),
+                                ("silver_orders", "99,441, kept up by MERGE"),
+                                ("silver_order_items", "112,650, MERGE"),
+                                ("silver_order_payments", "103,883, MERGE"),
+                                ("silver_order_reviews", "99,224, MERGE"),
                                 ("silver_customers, silver_sellers", "99,441 / 3,095"),
                                 ("silver_products", "32,951"),
                                 ("silver_geolocation", "19,011 zip prefixes"),
                                 ("silver_leads, silver_closed_deals", "8,000 / 842"),
                                 ("silver_states", "27 states"),
                                 ("quarantine", "30 rows set aside")]),
-    ("Gold (04)", "#B8860B", [("fact_orders", "1 row per order"), ("fact_order_items", "1 row per item line"),
+    ("Gold (04)", "#B8860B", [("fact_orders", "1 row per order, MERGE"),
+                              ("fact_order_items", "1 row per item line, MERGE"),
                               ("dim_date, dim_state", "852 days / 27 states"),
                               ("dim_seller, dim_product", "3,095 / 32,951"),
                               ("gold_months", "busy-month rule"), ("gold_routes", "409 routes, fix type"),
                               ("gold_states", "per-resident measures")]),
-    ("Metrics and checks (05-07)", "#0B84A5", [("delivery_metrics", "metric view (05): the rates"),
-                                               ("pipeline_checks", "24 checks, all PASS (06)"),
+    ("Metrics, checks (05-11)", "#0B84A5", [("delivery_metrics", "metric view (05): the rates"),
+                                               ("pipeline_checks", "25 checks, all PASS (06)"),
                                                ("silver_rule_counts", "rows per rule (06)"),
-                                               ("design_doc_numbers", "56 of 56 match (06)"),
+                                               ("design_doc_numbers", "59 of 59 match (06)"),
                                                ("route_list, state_view", "dashboard views (07)"),
-                                               ("region_fairness", "dashboard view (07)"),
-                                               ("deliveries_per_month", "dashboard view (07)"),
-                                               ("quarantine_summary", "dashboard view (07)")]),
+                                               ("category_view, promise_shift", "item page, days later (07)"),
+                                               ("region_fairness, deliveries...", "trust page views (07)"),
+                                               ("review_topics", "ai_classify labels (11)")]),
     ("Dashboards, Genie, alert", "#0B1F2A", [("1 What broken promises cost", "Customer Experience"),
-                                             ("2 Where promises break", "Logistics, + trust page"),
+                                             ("2 Where promises break", "Logistics, items, trust"),
                                              ("3 Where local sellers help", "Seller Acquisition"),
-                                             ("Ask Olist (Genie)", "questions in plain English"),
+                                             ("Ask Olist (Genie)", "linked to every dashboard"),
                                              ("Alert: SP > RJ", "Mondays, at 2x the national rate")]),
 ]
 BW, BH, TOP, GAPX = 380, 84, 120, 432

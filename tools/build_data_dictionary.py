@@ -11,6 +11,8 @@ Run from the repo root:  python3 tools/build_data_dictionary.py
 AI use: drafted with Claude (Anthropic), 2026-11-24, from the Chord project's script
 (see docs/ai_usage.md). Revised with Claude, 2026-11-24: the declared keys are marked.
 Revised with Claude, 2026-11-26: the two review-text columns.
+Revised with Claude, 2026-12-02: the staging views of the facts, the item and days-later views, the
+tooltip sentences and the AI review topics.
 """
 import os
 import sys
@@ -212,6 +214,23 @@ MEANING = {
     "record_key": "The row's key, as far as it can be read.",
     "reason": "Why the row was set aside.",
     "quarantined_at": "When the build set it aside.",
+    # dashboard views added on 2026-12-02
+    "summary": "One sentence that says what the row means; the dashboard table shows it when a reader hovers over the name.",
+    "orders_rank": "Rank of the category by judged orders, largest first; the item charts keep ranks 1 to 15.",
+    "stars_lost": "Average review of kept promises minus that of broken ones in the category.",
+    "vs_national": "Above the national rate (the rate minus its margin is still above it), or Within its margin, or below.",
+    "days_later": "Days added to every promise, 0 to 10; the dashboard's parameter picks one.",
+    "broken_now": "Judged orders whose promise broke.",
+    "broken_later": "Judged orders still late with the promise that many days later, or never delivered.",
+    "broken_rate_now": "Broken-promise rate now, as a fraction.",
+    "broken_rate_later": "Broken-promise rate with the later promise, as a fraction.",
+    # AI review topics
+    "topic": "What the review complains about, by ai_classify: late or missing delivery; damaged, defective or wrong product; other complaint.",
+    "labeled_on": "Day the model labelled the review.",
+    "promise": "Promise kept or Promise broken.",
+    "reviews": "1-2 star reviews with text in the group.",
+    "share": "Share of the group's reviews with this topic, as a fraction.",
+    "word_list_share": "Share of the same reviews the Portuguese word list flags as late or missing, for comparison.",
 }
 MEANING_BY_TABLE = {
     ("gold_states", "judged_orders"): "Judged orders of the state's customers.",
@@ -226,6 +245,19 @@ MEANING_BY_TABLE = {
     ("route_list", "margin_pts"): "95% margin in percentage points, as text; a dash under 100 orders, where the formula is not reliable.",
     ("region_fairness", "judged_orders"): "Judged orders of the region's customers.",
     ("state_view", "highlight"): "Rio de Janeiro or Other states: the label Dashboard 3's scatter colors by.",
+    ("category_view", "category"): "Product category in English, with spaces for underscores.",
+    ("category_view", "judged_orders"): "Judged orders whose first item is in the category.",
+    ("category_view", "broken_orders"): "Broken promises among them.",
+    ("category_view", "broken_rate"): "The category's broken-promise rate, as a fraction (the bar chart).",
+    ("category_view", "broken_pct"): "The same rate on a 0 to 100 scale (the table).",
+    ("category_view", "margin_pts"): "95% margin of the rate, in percentage points.",
+    ("category_view", "excess_broken"): "Broken promises minus what the national rate predicts for the category's judged orders.",
+    ("category_view", "avg_score_kept"): "Average review of the category's kept promises.",
+    ("category_view", "avg_score_broken"): "Average review of the category's broken promises.",
+    ("category_view", "median_delivery_days"): "Median days from purchase to delivery in the category.",
+    ("promise_shift", "customer_region"): "Customer region, or All regions.",
+    ("promise_shift", "judged_orders"): "Judged orders of the region.",
+    ("region_fairness", "broken_orders"): "Broken promises of the region's customers.",
     ("silver_states", "region"): "IBGE region in English.",
     ("stg_geolocation", "state"): "State as written in geolocation (not used; rule 27).",
     ("stg_geolocation", "city"): "City as written in geolocation.",
@@ -237,14 +269,16 @@ LAYERS = [
     ("Gold: the star schema", ["fact_orders", "fact_order_items", "dim_date", "dim_state", "dim_seller", "dim_product"]),
     ("Gold: business rules", ["gold_months", "gold_routes", "gold_states"]),
     ("Metric view", ["delivery_metrics"]),
-    ("Views the dashboards read", ["route_list", "state_view", "region_fairness", "deliveries_per_month",
-                                   "quarantine_summary"]),
+    ("Views the dashboards read", ["route_list", "state_view", "region_fairness", "category_view", "promise_shift",
+                                   "deliveries_per_month", "quarantine_summary"]),
+    ("AI review topics (11_review_topics.sql)", ["review_topics", "review_topic_share"]),
     ("Checks", ["pipeline_checks", "silver_rule_counts", "design_doc_numbers"]),
     ("Silver and quarantine", ["silver_orders", "silver_order_items", "silver_order_payments", "silver_order_reviews",
                                "silver_customers", "silver_sellers", "silver_products", "silver_geolocation",
                                "silver_leads", "silver_closed_deals", "silver_states", "quarantine"]),
-    ("Staging views (where the Silver rules live)", ["stg_orders", "stg_order_items", "stg_order_payments",
-                                                      "stg_order_reviews", "stg_geolocation"]),
+    ("Staging views (where the Silver rules live, and the queries the two facts are merged from)",
+     ["stg_orders", "stg_order_items", "stg_order_payments", "stg_order_reviews", "stg_geolocation",
+      "stg_fact_orders", "stg_fact_order_items"]),
 ]
 
 cols = run_dbx.run("SELECT table_name, column_name, full_data_type, comment FROM olist.information_schema.columns "

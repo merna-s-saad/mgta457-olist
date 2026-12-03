@@ -17,10 +17,14 @@ Each chart shows one relationship, in a familiar chart type.
 | 1 | Review score by days before or after the promised day | Deviation from the promised day | Bar |
 | 1 | On time vs late, same delivery week | Magnitude, side by side on one baseline | Clustered bar |
 | 1 | What the 1-2 star reviews say, kept against broken | Magnitude, the two side by side | Cards, with the word list next to them |
+| 1 | What the 1-2 star reviews are about, read by AI | Parts of a whole, kept against broken | 100% stacked bar, two bars on one baseline |
 | 2 | Routes to fix first | Ranking | Table, because the reader needs names and reasons |
 | 2 | Broken-promise rate by month and area | Time | Line: a rate, and six areas compared on one baseline |
-| 2 | Now vs a promise 3 days later, by region | Magnitude | Clustered bar |
+| 2 | Now vs a later promise, by region | Magnitude | Clustered bar, the days set by a parameter |
 | 2 | Where the days go | Parts of a whole | Stacked bar |
+| 2 | Broken-promise rate, 15 largest categories | Ranking | Horizontal bar, sorted, long names on the axis |
+| 2 | Stars a broken promise costs, 15 largest categories | Ranking | Horizontal bar, sorted |
+| 2 | Every category | Ranking, with names and reasons | Table |
 | 2 | Deliveries recorded per month | Time, flow data | Column, as ONS advises for flows |
 | 2 | Fairness by region | Deviation, with margins | Table |
 | 3 | States: orders per 100,000 residents vs broken-promise rate | Correlation | Scatter |

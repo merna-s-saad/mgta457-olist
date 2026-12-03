@@ -6,11 +6,13 @@
 // to its path, or leave it missing and the deck is written without the theme step.
 // Speaker notes come from tools/deck/script.json, the same text as docs/presentation_outline.md.
 // Screenshots come from docs/img (taken in Databricks on 2026-11-24; dash_1_words.png, genie_answer.png and
-// star_schema.png on 2026-11-26).
+// star_schema.png on 2026-11-26; dash_2_routes.png, dash_2_charts.png and dash_2_trust_checks.png on 2026-12-02).
 // AI use: drafted with Claude (Anthropic), 2026-11-24, from the Chord project's deck script
 // (see docs/ai_usage.md). Revised with Claude, 2026-11-24: slide 10 (declared keys and the
 // rebuild job) and the comparisons on slides 5 and 7. Revised with Claude, 2026-11-26: what the
 // reviews say on slide 5, the weekly job and the alert on slide 10, and the Genie space on slide 11.
+// Revised with Claude, 2026-12-02: MERGE (slides 3 and 10), the AI reading of the reviews (slide 5),
+// item performance and the days-later drop-down (slide 7), 25 checks and 59 numbers (slide 9), the live demo (11).
 const fs = require("fs");
 const path = require("path");
 const pptxgen = require("pptxgenjs");
@@ -123,7 +125,7 @@ s.addText("A promise is broken when the order was not delivered by the end of th
 pres.addSection({ title: "How we built it" });
 s = content(3, "How we built it");
 shot(s, "lineage.png", 0.6, 1.4, 12.1, 4.6, "Lineage map");
-s.addText("31 cleaning rules  ·  2 facts, 4 dimensions  ·  1 metric view for the filtered rates  ·  24 checks  ·  the dashboards calculate nothing",
+s.addText("31 cleaning rules  ·  MERGE, not rebuild  ·  2 facts, 4 dimensions  ·  a metric view for the rates  ·  25 checks  ·  dashboards calculate nothing",
   { x: 0.6, y: 6.25, w: 12.1, h: 0.5, fontSize: 15, color: C.accent5, bold: true, margin: 0, align: "center", isTextBox: true, objectName: "Pipeline summary" });
 
 // ---------------------------------------------------------------- 4 traps
@@ -147,13 +149,13 @@ s = content(5, "What we found");
 const d1 = shot(s, "dash_1_cost.png", 0.6, 1.35, 8.2, 4.4, "Dashboard 1 screenshot");
 shot(s, "dash_1_words.png", 0.6, 1.35 + d1.h + 0.15, d1.w, 6.85 - (1.35 + d1.h + 0.15), "Dashboard 1, what the 1-2 star reviews say");
 points(s, [
-  "8.6% of judged orders, but 36.7% of in-window orders with a 1-2 star review, canceled ones included",
+  "8.6% of judged orders, but 36.7% of in-window orders with a 1-2 star review",
   "Average review: 4.29 when the promise held, 2.18 when it broke",
-  "The score holds while parcels arrive early, then drops right after the promised day: 4.03 on the day, 2.10 at 4-7 days late",
-  "In the same delivery week, late orders score 0.4 to 1.8 stars lower",
+  "The score drops right after the promised day (4.03 on the day, 2.10 at 4-7 days late); in the same delivery week, late orders score 0.4 to 1.8 stars lower",
   "70.1% of late parcels with a review were reviewed before arrival: 1.65 stars, against 3.72 after",
-  "In their own words: 66.4% of 1-2 star reviews with text on broken promises say late or missing, against 19.1% on kept ones",
-], 8.6, 1.5, 4.2, 5.3, 14);
+  "Their own words: 66.4% of 1-2 star reviews with text on broken promises say late or missing (19.1% on kept ones)",
+  "Read by AI (ai_classify): 86% on broken promises; on kept ones, 58% are about a damaged or wrong product",
+], 8.6, 1.5, 4.2, 5.3, 13);
 
 // ---------------------------------------------------------------- 6 routes
 s = content(6, "What we found");
@@ -168,9 +170,10 @@ shot(s, "dash_2_charts.png", 0.6, 1.35, 8.2, 5.5, "Dashboard 2 charts screenshot
 points(s, [
   "Busy months (Nov 2017, Feb and Mar 2018): 22.1% of orders, 42.9% of broken promises → busy-season plan",
   "The Northeast breaks promises in ordinary months too → lasting fix",
-  "A promise 3 days later: 8.6% → only 6.6%",
-  "72.2% of late parcels from one seller reached the carrier on time (92.3% of on-time ones): most of the delay is after the handover",
-], 9.1, 1.5, 3.7, 5.2, 15);
+  "A promise 3 days later: 8.6% → only 6.6% (a drop-down tries other days)",
+  "72.2% of late parcels from one seller reached the carrier on time (92.3% of on-time ones): the delay is after the handover",
+  "Not the products: the 15 largest categories break 7.3% to 10.3%",
+], 9.1, 1.5, 3.7, 5.2, 14);
 
 // ---------------------------------------------------------------- 8 local sellers
 s = content(8, "What we found");
@@ -187,20 +190,21 @@ points(s, [
 pres.addSection({ title: "Can we trust it" });
 s = content(9, "Can we trust it");
 shot(s, "dash_2_trust_checks.png", 0.6, 1.35, 7.6, 5.4, "Pipeline checks screenshot");
-stat(s, 8.6, 1.5, 4.1, "24 / 24", "pipeline checks pass", "Checks", "00A972");
+stat(s, 8.6, 1.5, 4.1, "25 / 25", "pipeline checks pass", "Checks", "00A972");
 stat(s, 8.6, 3.2, 4.1, "3 rows", "of 415,201 order, item, payment and review rows set aside (0.001%)", "Quarantine");
-stat(s, 8.6, 4.9, 4.1, "56 / 56", "design-document results recomputed from Gold match", "Doc numbers", "00A972");
+stat(s, 8.6, 4.9, 4.1, "59 / 59", "design-document results recomputed from Gold match", "Doc numbers", "00A972");
 
 // ---------------------------------------------------------------- 10 keys and the rebuild job
 s = content(10, "Can we trust it");
 shot(s, "star_schema.png", 0.6, 1.35, 4.3, 5.45, "Star schema drawn by Catalog Explorer from the declared keys");
 shot(s, "job_run.png", 5.3, 1.35, 7.4, 2.2, "A run of the rebuild job, every task succeeded");
 points(s, [
-  "9 primary and 15 foreign keys declared in Unity Catalog, so Databricks draws the star schema itself; our checks test them on every build",
-  "Every Monday at 6:00 one job rebuilds Silver to the dashboard views, then refreshes the three dashboards",
-  "The checks end in a gate: if any of the 24 fails, the job stops before the refresh and emails us",
-  "An alert checks every Monday whether Sao Paulo to Rio breaks twice the national rate: it would have fired from Nov 2017 to Mar 2018; today it reads 0.87",
-], 5.3, 3.5, 7.4, 3.3, 16);
+  "9 primary and 15 foreign keys declared in Unity Catalog; our checks test them on every build",
+  "Every Monday at 6:00 one job rebuilds Silver to the dashboard views, then refreshes the dashboards",
+  "MERGE, not rebuild: a replayed extract inserted 6,532 orders and 9,000 reviews; run twice, the job changed 0 rows",
+  "A gate stops the job before the refresh if any of the 25 checks fails, and emails us",
+  "An alert checks Sao Paulo to Rio every Monday: it would have fired Nov 2017 to Mar 2018; today 0.87",
+], 5.3, 3.5, 7.4, 3.3, 15);
 
 // ---------------------------------------------------------------- 11 Genie
 s = content(11, "Can we trust it");
@@ -208,8 +212,9 @@ shot(s, "genie_answer.png", 0.6, 1.35, 8.2, 5.5, "The Ask Olist Genie space answ
 stat(s, 9.1, 1.5, 3.6, "11 / 11", "benchmark questions right on the latest run; the first run missed 1 of 10", "Benchmarks", "00A972");
 points(s, [
   "Answers from the same metric view as the dashboards, and shows the SQL it ran",
+  "Opens from every dashboard: each chart has an Ask Genie button",
   "Its instructions hold our definitions: judged, broken, route, busy month",
-  "Try it: “Which routes should we fix first?”",
+  "Live demo next: the dashboards, then a question to Genie",
 ], 9.1, 3.35, 3.6, 3.4, 15);
 
 // ---------------------------------------------------------------- 12 recommendations

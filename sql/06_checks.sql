@@ -24,7 +24,10 @@
 --           hardened, checks 22 to 24 added, 17 design-document
 --           numbers added (see docs/ai_usage.md). Revised with
 --           Claude, 2026-11-24: check 14 covers every declared key,
---           and the gate (section 4) was added.
+--           and the gate (section 4) was added. Revised with Claude,
+--           2026-12-02: check 25, the merged tables equal a full
+--           rebuild, and three design-document numbers on the item
+--           performance page.
 --           Reviewed and understood by: TODO name
 -- ============================================================
 
@@ -361,7 +364,51 @@ SELECT 24, 'purchase, promised and delivery days in Gold are the days written in
                    AND f.delivered_date <=> TRY_CAST(substr(r.order_delivered_customer_date, 1, 10) AS DATE)
                   THEN 0 ELSE 1 END), ' with a different day')
 FROM olist.analytics.fact_orders f
-JOIN olist.raw.orders r ON r.order_id = f.order_id;
+JOIN olist.raw.orders r ON r.order_id = f.order_id
+
+UNION ALL
+-- 25. The merge leaves nothing behind: each of the six merged tables
+--     (03_silver.sql and 04_gold.sql) holds exactly the rows its source
+--     gives today, as a full rebuild would. EXCEPT ALL is taken both
+--     ways and counts repeats, so a row missing, extra, out of date or
+--     there twice is a difference. Whether each review is the latest of
+--     its order is check 8.
+SELECT 25, 'merged tables equal a full rebuild: no row missing, extra, stale or repeated',
+  CASE WHEN o.n + i.n + p.n + r.n + fo.n + fi.n = 0 THEN 'PASS' ELSE 'FAIL' END,
+  concat(o.n + i.n + p.n + r.n + fo.n + fi.n, ' rows differ (orders ', o.n, ', items ', i.n, ', payments ', p.n,
+         ', reviews ', r.n, ', fact_orders ', fo.n, ', fact_order_items ', fi.n, ')')
+FROM (SELECT COUNT(*) n FROM (
+        (SELECT * EXCEPT (raw_row, quarantine_reason) FROM olist.analytics.stg_orders WHERE quarantine_reason IS NULL
+         EXCEPT ALL SELECT * FROM olist.analytics.silver_orders)
+        UNION ALL
+        (SELECT * FROM olist.analytics.silver_orders
+         EXCEPT ALL SELECT * EXCEPT (raw_row, quarantine_reason) FROM olist.analytics.stg_orders WHERE quarantine_reason IS NULL))) o
+CROSS JOIN (SELECT COUNT(*) n FROM (
+        (SELECT * EXCEPT (raw_row, quarantine_reason) FROM olist.analytics.stg_order_items WHERE quarantine_reason IS NULL
+         EXCEPT ALL SELECT * FROM olist.analytics.silver_order_items)
+        UNION ALL
+        (SELECT * FROM olist.analytics.silver_order_items
+         EXCEPT ALL SELECT * EXCEPT (raw_row, quarantine_reason) FROM olist.analytics.stg_order_items WHERE quarantine_reason IS NULL))) i
+CROSS JOIN (SELECT COUNT(*) n FROM (
+        (SELECT * EXCEPT (raw_row, quarantine_reason) FROM olist.analytics.stg_order_payments WHERE quarantine_reason IS NULL
+         EXCEPT ALL SELECT * FROM olist.analytics.silver_order_payments)
+        UNION ALL
+        (SELECT * FROM olist.analytics.silver_order_payments
+         EXCEPT ALL SELECT * EXCEPT (raw_row, quarantine_reason) FROM olist.analytics.stg_order_payments WHERE quarantine_reason IS NULL))) p
+CROSS JOIN (SELECT COUNT(*) n FROM (
+        (SELECT * EXCEPT (raw_row, quarantine_reason) FROM olist.analytics.stg_order_reviews WHERE quarantine_reason IS NULL
+         EXCEPT ALL SELECT * EXCEPT (is_latest_for_order) FROM olist.analytics.silver_order_reviews)
+        UNION ALL
+        (SELECT * EXCEPT (is_latest_for_order) FROM olist.analytics.silver_order_reviews
+         EXCEPT ALL SELECT * EXCEPT (raw_row, quarantine_reason) FROM olist.analytics.stg_order_reviews WHERE quarantine_reason IS NULL))) r
+CROSS JOIN (SELECT COUNT(*) n FROM (
+        (SELECT * FROM olist.analytics.stg_fact_orders EXCEPT ALL SELECT * FROM olist.analytics.fact_orders)
+        UNION ALL
+        (SELECT * FROM olist.analytics.fact_orders EXCEPT ALL SELECT * FROM olist.analytics.stg_fact_orders))) fo
+CROSS JOIN (SELECT COUNT(*) n FROM (
+        (SELECT * FROM olist.analytics.stg_fact_order_items EXCEPT ALL SELECT * FROM olist.analytics.fact_order_items)
+        UNION ALL
+        (SELECT * FROM olist.analytics.fact_order_items EXCEPT ALL SELECT * FROM olist.analytics.stg_fact_order_items))) fi;
 
 SELECT * FROM olist.analytics.pipeline_checks ORDER BY check_no;
 
@@ -455,7 +502,7 @@ SELECT * FROM olist.analytics.silver_rule_counts ORDER BY rule_no;
 -- 3. Design document numbers, recomputed from Gold: every result the
 --    design document prints (the facts about the raw data come from
 --    02_profile_bronze.sql instead). doc_value is the number as printed
---    in docs/design_doc.md (version of 2026-11-24). gold_value is the
+--    in docs/design_doc.md (version of 2026-12-02). gold_value is the
 --    current build, rounded the same way. MATCH means they agree, and
 --    DIFFERS means the document must be updated.
 -- ------------------------------------------------------------
@@ -533,6 +580,14 @@ early AS (
   GROUP BY route
 ),
 early_top AS (SELECT route, ROW_NUMBER() OVER (ORDER BY excess DESC, route) AS rk FROM early),
+-- Product categories, largest first (Dashboard 2, page "Item performance";
+-- the same ranking as category_view in 07_dashboard_views.sql)
+cat0 AS (
+  SELECT category, MEASURE(judged_orders) AS n, MEASURE(broken_rate) AS rate,
+         MEASURE(avg_score_kept) AS kept, MEASURE(avg_score_broken) AS broken
+  FROM olist.analytics.delivery_metrics GROUP BY category
+),
+cat AS (SELECT *, ROW_NUMBER() OVER (ORDER BY n DESC, category) AS rk FROM cat0 WHERE n > 0),
 -- Rio customers by seller location, busy months against the other months
 rio_period AS (
   SELECT is_busy_month, seller_location, MEASURE(broken_rate) AS rate, MEASURE(median_delivery_days) AS days
@@ -672,6 +727,12 @@ v AS (
   UNION ALL SELECT 'Rio, other months: median days, local vs Sao Paulo sellers', '5 vs 12',
     concat((SELECT CAST(ROUND(days) AS INT) FROM rio_period WHERE NOT is_busy_month AND seller_location = 'Same state as customer'), ' vs ',
            (SELECT CAST(ROUND(days) AS INT) FROM rio_period WHERE NOT is_busy_month AND seller_location = 'Sao Paulo'))
+  UNION ALL SELECT 'Item performance: 15 largest categories, share of judged orders', '78.9%',
+    (SELECT concat(ROUND(100 * SUM(CASE WHEN rk <= 15 THEN n END) / SUM(n), 1), '%') FROM cat)
+  UNION ALL SELECT 'Item performance: broken rate, lowest and highest of the 15 largest', '7.3% to 10.3%',
+    (SELECT concat(ROUND(100 * MIN(rate), 1), '% to ', ROUND(100 * MAX(rate), 1), '%') FROM cat WHERE rk <= 15)
+  UNION ALL SELECT 'Item performance: stars a broken promise costs, 15 largest', '1.86 to 2.31',
+    (SELECT concat(format_number(MIN(kept - broken), 2), ' to ', format_number(MAX(kept - broken), 2)) FROM cat WHERE rk <= 15)
 )
 SELECT
   number, doc_value, gold_value,

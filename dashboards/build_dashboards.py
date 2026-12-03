@@ -7,24 +7,35 @@ teammate import the same dashboards into their own Databricks account
 The layout started from docs/dashboard_plan.json, the plan in the design
 document; the build adds one card, splits two charts and shows the fairness
 check as a table, five more cards put a comparison next to each headline
-number, and two cards say what the 1-2 star reviews complain about (26
-visuals, against 16 sketched).
+number, two cards say what the 1-2 star reviews complain about, a chart shows
+what a language model reads in them, and an item performance page compares
+the product categories (30 visuals, against 16 sketched).
 
 The dashboards contain no business logic. Every widget either shows a column
 of a Gold table or view as it is, or asks the metric view
-olist.analytics.delivery_metrics for a measure with MEASURE().
+olist.analytics.delivery_metrics for a measure with MEASURE(). Two dataset
+queries narrow what a view returns, and the viewer never sees them: the
+item performance charts keep the 15 largest categories (a developer filter),
+and the days-later chart keeps the number of days the reader picks (a
+parameter). The tooltips of three tables (routes, categories, fairness) are
+sentences written in SQL, and every dashboard links to the Ask Olist Genie space.
 Run:  python3 dashboards/build_dashboards.py   then   python3 tools/deploy_dashboards.py
 
 AI use: drafted with Claude (Anthropic), 2026-11-24, adapted from the
 dashboard script of the Chord project (see docs/ai_usage.md). Revised with
 Claude, 2026-11-24: one colour rule on every page and the comparison cards.
 Revised with Claude, 2026-11-26: the two cards on what the reviews say.
+Revised with Claude, 2026-12-02: the item performance page, the days-later
+parameter, sentence tooltips and the AI chart on Dashboard 1.
 """
 import json
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 A = "olist.analytics"
+# The Genie space of genie/ask_olist.json. Each dashboard links to it, so a viewer's "Ask Genie" button opens
+# the space we instructed and tested rather than one Databricks would generate from the dashboard.
+GENIE_SPACE = json.load(open(os.path.join(os.path.dirname(HERE), "genie", "space_id.json")))["ask_olist"]
 
 PCT = {"type": "number-percent", "decimalPlaces": {"type": "max", "places": 1}}
 TWO = {"type": "number-plain", "decimalPlaces": {"type": "max", "places": 2}}
@@ -61,6 +72,18 @@ DATASETS = {
     "deliveries": sql_dataset("deliveries", f"SELECT * FROM {A}.deliveries_per_month ORDER BY delivery_month"),
     "fairness": sql_dataset("fairness", f"SELECT * FROM {A}.region_fairness ORDER BY broken_pct DESC"),
     "states": sql_dataset("states", f"SELECT * FROM {A}.state_view"),
+    # The developer filter: the item performance charts show the 15 largest categories only.
+    # The viewer never sees this WHERE; the table below the charts lists every category.
+    "categories_top": sql_dataset("categories_top",
+                                  f"SELECT * FROM {A}.category_view WHERE orders_rank <= 15 ORDER BY orders_rank"),
+    "categories": sql_dataset("categories", f"SELECT * FROM {A}.category_view ORDER BY orders_rank"),
+    # The parameter: the reader picks how many days later the promise would be (3 unless changed).
+    "shift": {"name": "shift", "displayName": "shift",
+              "queryLines": [f"SELECT * FROM {A}.promise_shift WHERE days_later = :days_later"],
+              "parameters": [{"displayName": "days_later", "keyword": "days_later", "dataType": "INTEGER",
+                              "defaultSelection": {"values": {"dataType": "INTEGER", "values": [{"value": "3"}]}}}]},
+    "shift_days": sql_dataset("shift_days", f"SELECT DISTINCT days_later FROM {A}.promise_shift ORDER BY days_later"),
+    "topics": sql_dataset("topics", f"SELECT * FROM {A}.review_topic_share"),
 }
 
 
@@ -101,10 +124,12 @@ def counter(name, title, field, fmt, description=None):
 
 def chart(name, kind, title, dataset, x, x_title, x_type, ys, y_title, fmt=None, is_measure=True,
           description=None, sort_desc=False, color=None, color_title=None, colors=None, stack=False,
-          series_colors=None, hide_legend=False):
+          series_colors=None, hide_legend=False, extra=None, horizontal=False):
     """ys: list of (field, label). color: a column that splits the series (one line per area, say),
     with colors mapping its values to colours. series_colors: one colour per field of ys, in order.
-    hide_legend: when the axis already names what the colours mean."""
+    hide_legend: when the axis already names what the colours mean. extra: (field, label) pairs the
+    tooltip adds, such as a sentence written in SQL. horizontal: bars run left to right, categories on
+    the vertical axis."""
     fy = [(measure(n) if is_measure else col(n), label) for n, label in ys]
     scale = {"type": x_type}
     if sort_desc:
@@ -118,7 +143,14 @@ def chart(name, kind, title, dataset, x, x_title, x_type, ys, y_title, fmt=None,
     else:
         y_enc["fields"] = [{"fieldName": f["name"], "displayName": label} for f, label in fy]
     enc = {"x": x_enc, "y": y_enc}
+    if horizontal:
+        if "sort" in scale:
+            scale["sort"] = {"by": "x-reversed"}
+        enc = {"x": y_enc, "y": x_enc}
     fields = [col(x)] + [f for f, _ in fy]
+    if extra:
+        enc["extra"] = [{"fieldName": e, "displayName": label} for e, label in extra]
+        fields += [col(e) for e, _ in extra]
     if color:
         c = {"fieldName": color, "displayName": color_title or color, "scale": {"type": "categorical"}}
         if colors:
@@ -162,24 +194,28 @@ def color_by_value(colors):
                       for value, color in colors.items()]}
 
 
-def table(name, title, dataset, columns, description=None, colors=None, rows=30):
-    """columns: list of (field, label, kind). kind is "text", "int" or "one_decimal".
+def table(name, title, dataset, columns, description=None, colors=None, rows=30, tooltips=None, hidden=()):
+    """columns: list of (field, label, kind). kind is "text", "int", "one_decimal" or "two_decimals".
+    tooltips: {field: template} for a cell's tooltip, such as "{{ summary }}", a sentence written in
+    SQL; other cells show their own value. hidden: fields the query reads for a tooltip but the
+    table does not show.
 
     The dashboard only formats the value. It never changes it. Percentages in tables arrive
     from SQL already on a 0 to 100 scale.
     """
-    number_formats = {"int": "0,0", "one_decimal": "0.0"}
+    number_formats = {"int": "0,0", "one_decimal": "0.0", "two_decimals": "0.00"}
+    tooltips = tooltips or {}
     cols = []
     for field, label, kind in columns:
         c = {"fieldName": field, "displayName": label, "useForSearch": False,
-             "actions": {"hover": {"type": "tooltip", "tooltipTemplate": "{{ @ }}"}}}
+             "actions": {"hover": {"type": "tooltip", "tooltipTemplate": tooltips.get(field, "{{ @ }}")}}}
         if kind in number_formats:
             c["format"] = {"type": "numeral.js", "format": number_formats[kind]}
         if colors and field in colors:
             c["style"] = colors[field]
         cols.append(c)
     return {"name": name,
-            "queries": query(dataset, [col(f) for f, _, _ in columns], disaggregated=True),
+            "queries": query(dataset, [col(f) for f, _, _ in columns] + [col(h) for h in hidden], disaggregated=True),
             "spec": {"version": 2, "widgetType": "table", "rowsPerPage": rows, "displayRowNumbers": False,
                      "data": {"queryName": "main_query"}, "encodings": {"columns": cols},
                      "frame": frame(title, description)}}
@@ -201,12 +237,32 @@ def filter_widget(name, title, kind, targets):
                      "frame": {"showTitle": True, "title": title}}}
 
 
+def parameter_widget(name, title, dataset, parameter, options_dataset, options_field):
+    """A drop-down that sets a dataset parameter (:days_later, say). Its choices come from a column of
+    another dataset, so the reader can only pick a value the view holds."""
+    pq, oq = f"parameter_{name}_{dataset}_{parameter}", f"options_{name}_{options_dataset}_{options_field}"
+    return {"name": name,
+            "queries": [
+                {"name": pq, "query": {"datasetName": dataset, "parameters": [{"name": parameter, "keyword": parameter}],
+                                       "disaggregated": False}},
+                {"name": oq, "query": {"datasetName": options_dataset, "disaggregated": False, "fields": [
+                    {"name": options_field, "expression": f"`{options_field}`"},
+                    {"name": f"{options_field}_associativity",
+                     "expression": "COUNT_IF(`associative_filter_predicate_group`)"}]}}],
+            "spec": {"version": 2, "widgetType": "filter-single-select",
+                     "encodings": {"fields": [
+                         {"fieldName": options_field, "displayName": options_field, "queryName": oq},
+                         {"parameterName": parameter, "queryName": pq}]},
+                     "frame": {"showTitle": True, "title": title}}}
+
+
 def place(widget, x, y, w, h):
     return {"widget": widget, "position": {"x": x, "y": y, "width": w, "height": h}}
 
 
 def dashboard(dataset_names, pages):
-    return {"datasets": [DATASETS[n] for n in dataset_names],
+    return {"uiSettings": {"genieSpace": {"isEnabled": True, "overrideId": GENIE_SPACE, "enablementMode": "ENABLED"}},
+            "datasets": [DATASETS[n] for n in dataset_names],
             "pages": [{"name": f"page{i}", "displayName": title, "pageType": "PAGE_TYPE_CANVAS",
                        "layout": taller_title(layout)}
                       for i, (title, layout) in enumerate(pages, 1)]}
@@ -228,7 +284,7 @@ def month_filter(prefix):
 
 
 # ---------------------------------------------------------------- dashboard 1
-cost = dashboard(["metrics"], [("What broken promises cost", [
+cost = dashboard(["metrics", "topics"], [("What broken promises cost", [
     place(text("c_title", "# What broken promises cost\nFor the Head of Customer Experience: how much of the "
                "bad-review pile follows a broken promise, and when those reviews are written. A promise is broken "
                "when the order was not delivered by the end of the promised day."), 0, 0, 6, 1),
@@ -279,15 +335,32 @@ cost = dashboard(["metrics"], [("What broken promises cost", [
                   "Say late or missing"), 4, 13, 1, 2),
     place(counter("c_words_broken", "Promise broken", "share_low_reviews_late_or_missing_broken", PCT,
                   "Say late or missing"), 5, 13, 1, 2),
+    # The same reviews read by a language model (sql/11_review_topics.sql): its labels are stored in a
+    # table, so this chart never calls the model. Blue is the topic the note talks about.
+    place(chart("c_topics", "bar", "What the 1-2 star reviews are about, read by AI", "topics", "promise",
+                "Promise", "categorical", [("share", "Share of the reviews")], "Share of 1-2 star reviews with text",
+                PCT, is_measure=False, color="topic", color_title="Topic", stack=True,
+                colors={"late or missing delivery": BLUE, "damaged, defective or wrong product": GRAY_DARK,
+                        "other complaint": GRAY},
+                extra=[("reviews", "Reviews")],
+                description="Databricks ai_classify read the 10,035 reviews behind the cards above. On broken "
+                            "promises, 86% are about a late or missing parcel, so the word list's 66.4% is a "
+                            "floor. On kept promises, 58% are about a damaged, defective or wrong product: a "
+                            "second problem, for the sellers and the product team. Of 100 reviews the word list "
+                            "flags, we read 95 delivery complaints and the model labels 94; of 30 it misses, we "
+                            "read 18 and the model finds 16. The filters above do not apply to this chart."),
+          0, 15, 6, 7),
     place(text("c_note", "**Read with care.** Every link between promises and reviews is a correlation. "
                "The cheap test it points to: a delay notice with a new date, sent before the review survey to "
                "customers whose parcel will miss. Judged orders: bought from January 2017 and promised by "
                "August 31, 2018, not canceled or unavailable, and not one of 8 marked delivered with no delivery date; an order that never arrived counts as broken. Each "
-               "order counts its latest review once. Source: `olist.analytics.delivery_metrics`."), 0, 15, 6, 2),
+               "order counts its latest review once. Source: `olist.analytics.delivery_metrics`; the AI labels: "
+               "`olist.analytics.review_topics`."), 0, 22, 6, 2),
 ])])
 
 # ---------------------------------------------------------------- dashboard 2
-where = dashboard(["metrics", "routes", "checks", "rules", "quarantine", "deliveries", "fairness"], [
+where = dashboard(["metrics", "routes", "shift", "shift_days", "categories_top", "categories", "checks", "rules",
+                   "quarantine", "deliveries", "fairness"], [
     ("Where promises break", [
         place(text("w_title", "# Where promises break\nFor the Head of Logistics: which routes to fix first, "
                    "and whether each needs a lasting fix, a busy-season plan, or both. A route is seller state > "
@@ -296,7 +369,8 @@ where = dashboard(["metrics", "routes", "checks", "rules", "quarantine", "delive
         place(filter_widget("w_f_seller", "Seller state", "filter-multi-select",
                             [("metrics", "seller_state"), ("routes", "seller_state")]), 2, 1, 2, 1),
         place(filter_widget("w_f_region", "Customer region", "filter-multi-select",
-                            [("metrics", "customer_region"), ("routes", "customer_region")]), 4, 1, 2, 1),
+                            [("metrics", "customer_region"), ("routes", "customer_region"),
+                             ("shift", "customer_region")]), 4, 1, 2, 1),
         place(table("w_routes", "Routes to fix first", "routes", [
             ("excess_rank", "Rank", "int"),
             ("route", "Route", "text"),
@@ -307,7 +381,8 @@ where = dashboard(["metrics", "routes", "checks", "rules", "quarantine", "delive
             ("fix_type", "Fix type", "text"),
             ("first_step", "First step", "text"),
         ], colors={"fix_type": color_by_value(FIX_COLORS)}, rows=10,
-            description="Ranked by excess broken promises: broken minus what the national rate (8.7%) predicts "
+            tooltips={"route": "{{ summary }}"}, hidden=["summary"],
+            description="Hover over a route for its story in one sentence. Ranked by excess broken promises: broken minus what the national rate (8.7%) predicts "
                         "for the route's orders. A route with fewer than 100 orders gets no fix type (Watch) and "
                         "no margin (shown as –). The "
                         "fix type compares busy months with the rest of the year, so this table ignores the month "
@@ -323,13 +398,19 @@ where = dashboard(["metrics", "routes", "checks", "rules", "quarantine", "delive
                                 "partial month: about 30% of its orders were promised for September and are not "
                                 "judged."),
               0, 10, 3, 7),
-        place(chart("w_later", "bar", "Now vs a promise 3 days later, by region", "metrics", "customer_region",
+        # The parameter: the reader picks the days; the view already holds every answer from 0 to 10.
+        place(parameter_widget("w_p_days", "Days added", "shift", "days_later",
+                               "shift_days", "days_later"), 3, 10, 3, 1),
+        place(chart("w_later", "bar", "Now vs a later promise, by region", "shift", "customer_region",
                     "Customer region", "categorical",
-                    [("broken_rate", "Now"), ("broken_rate_if_3_days_later", "Promise 3 days later")],
-                    "Broken-promise rate", PCT, sort_desc=True, series_colors=[RED, GRAY],
-                    description="With no filter: promising later fixes less than a quarter of the problem, and "
-                                "less in the Northeast, where a late order typically arrives 8 days late."),
-              3, 10, 3, 7),
+                    [("broken_rate_now", "Now"), ("broken_rate_later", "Later promise")],
+                    "Broken-promise rate", PCT, is_measure=False, sort_desc=True, series_colors=[RED, GRAY],
+                    extra=[("judged_orders", "Judged orders")],
+                    description="Pick the days with the drop-down above (3 unless changed). With 3 days, "
+                                "promising later fixes less than a quarter of the problem, and less in the "
+                                "Northeast, where a late order typically arrives 8 days late. Only the region "
+                                "filter applies here."),
+              3, 11, 3, 6),
         place(chart("w_days", "bar", "Where the days go: purchase to carrier, carrier to customer", "metrics",
                     "promise_outcome", "Promise", "categorical",
                     [("avg_days_to_carrier", "Purchase to carrier"),
@@ -345,6 +426,48 @@ where = dashboard(["metrics", "routes", "checks", "rules", "quarantine", "delive
         place(counter("w_handed_kept", "On-time deliveries handed over on time", "share_kept_handed_over_by_deadline",
                       PCT, "The same share for kept promises"),
               4, 20, 2, 3),
+    ]),
+    ("Item performance", [
+        place(text("i_title", "# Item performance: do some products break more promises?\nFor the Head of "
+                   "Logistics: the broken-promise rate of each product category, and what a broken promise costs "
+                   "in each. An order counts in the category of its first item. Whole window, all customers."),
+              0, 0, 6, 1),
+        place(text("i_note", "**The product does not explain broken promises.** Each of the 15 largest categories "
+                   "(78.9% of judged orders) breaks between 7.3% and 10.3% of its promises, close to the national "
+                   "8.6%, and a broken promise costs between 1.86 and 2.31 stars in every one of them. Only health "
+                   "beauty, watches gifts and baby stay above the national rate once their margin is taken off "
+                   "(blue), and only by 0.1 to 0.6 points. So the fix stays on the routes and carriers of the "
+                   "first page; a category plan would move little. The charts keep the 15 largest categories; "
+                   "the table lists all 75."), 0, 1, 6, 2),
+        place(chart("i_rate", "bar", "Broken-promise rate, 15 largest categories", "categories_top", "category",
+                    "Product category", "categorical", [("broken_rate", "Broken-promise rate")],
+                    "Broken-promise rate", PCT, is_measure=False, sort_desc=True, horizontal=True,
+                    color="vs_national", color_title="Against the national 8.6%",
+                    colors={"Above the national rate": BLUE, "Within its margin, or below": GRAY},
+                    extra=[("judged_orders", "Judged orders"), ("margin_pts", "+/- points")],
+                    description="Blue: above the national rate even after taking off the category's margin."),
+              0, 3, 3, 9),
+        place(chart("i_stars", "bar", "Stars a broken promise costs, 15 largest categories", "categories_top",
+                    "category", "Product category", "categorical", [("stars_lost", "Stars lost")],
+                    "Average review, kept minus broken", TWO, is_measure=False, sort_desc=True, horizontal=True,
+                    series_colors=[GRAY],
+                    extra=[("avg_score_kept", "Review, promise kept"), ("avg_score_broken", "Review, promise broken")],
+                    description="About two stars everywhere: the cost of a broken promise does not depend on "
+                                "what was bought."), 3, 3, 3, 9),
+        place(table("i_table", "Every category", "categories", [
+            ("orders_rank", "Rank", "int"),
+            ("category", "Category", "text"),
+            ("judged_orders", "Orders", "int"),
+            ("broken_pct", "Broken %", "one_decimal"),
+            ("margin_pts", "+/- points", "one_decimal"),
+            ("excess_broken", "Excess broken", "int"),
+            ("avg_score_kept", "Review, kept", "two_decimals"),
+            ("avg_score_broken", "Review, broken", "two_decimals"),
+            ("median_delivery_days", "Median days", "int"),
+        ], rows=15, tooltips={"category": "{{ summary }}"}, hidden=["summary"],
+            description="Hover over a category for it in one sentence. Ranked by judged orders. Excess broken: broken minus what the national rate predicts "
+                        "for the category's orders, as for routes. Small categories have wide margins."),
+              0, 12, 6, 9),
     ]),
     ("Can we trust it", [
         place(text("t_title", "# Can we trust it\nThe checks the pipeline ran, what each cleaning rule did, the "
@@ -380,7 +503,8 @@ where = dashboard(["metrics", "routes", "checks", "rules", "quarantine", "delive
             ("judged_orders", "Orders", "int"),
             ("broken_pct", "Broken %", "one_decimal"),
             ("margin_pts", "+/- points", "one_decimal"),
-        ], description="Northeast customers get worse service. We show the gap with its margin; the fixes aim at "
+        ], tooltips={"region": "{{ summary }}"}, hidden=["summary"],
+            description="Northeast customers get worse service. We show the gap with its margin; the fixes aim at "
                        "routes and carriers, never at customers or sellers."), 3, 21, 3, 6),
     ]),
 ])

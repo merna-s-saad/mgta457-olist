@@ -18,8 +18,9 @@ for s in script:
     by_speaker[s["speaker"]] = by_speaker.get(s["speaker"], 0) + s["minutes"]
 
 out = ["# Presentation outline", "",
-       f"The talk for `deliverables/olist_presentation.pptx`: {len(script)} slides, about {total} minutes, within the "
-       "10 to 15 the syllabus asks. The same text is in each slide's speaker notes; both come from "
+       f"The talk for `deliverables/olist_presentation.pptx`: {len(script)} slides, about {total} minutes, then a "
+       "live demo of about four minutes after slide 11 (steps in the team's prep sheet), within the 20 minutes the "
+       "rubric allows. The same text is in each slide's speaker notes; both come from "
        "`tools/deck/script.json`. The speaker split is a suggestion.", "",
        "| Slide | Title | Speaker | Minutes |", "| ---: | --- | --- | ---: |"]
 out += [f"| {s['slide']} | {s['title']} | {s['speaker']} | {s['minutes']} |" for s in script]

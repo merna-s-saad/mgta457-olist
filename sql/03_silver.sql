@@ -6,8 +6,13 @@
 --           of docs/data_quality_log.md, keep one row per key, and
 --           set aside the rows we cannot trust in one quarantine
 --           table, each with its reason.
--- Run:      After 01_load_raw.sql. Rebuilds every Silver table from
---           olist.raw. Safe to rerun. 06_checks.sql tests the result.
+-- Run:      After 01_load_raw.sql. Rebuilds the reference tables
+--           from olist.raw and MERGEs the four order tables (orders,
+--           items, payments, reviews), so a changed row is updated, a
+--           new or late row inserted, and an unchanged row left alone.
+--           Safe to rerun: a second run changes no row. 06_checks.sql
+--           tests the result; 10_merge_replay.sql shows the merge
+--           applying updates and late records.
 -- AI use:   Drafted with Claude (Anthropic), 2026-11-24.
 --           Revised with Claude, 2026-11-24, after an audit: a missing status
 --           is set aside (rule 2), a repeated item line keeps a copy
@@ -15,6 +20,8 @@
 --           islands count as Brazil (rule 25), accents typed as a
 --           separate mark are removed (rule 21), comment counts
 --           corrected (see docs/ai_usage.md).
+--           Revised with Claude, 2026-12-02: the four order tables are
+--           merged (MERGE) instead of rebuilt.
 --           Reviewed and understood by: TODO name
 -- ============================================================
 
@@ -35,6 +42,25 @@
 -- Why TRY_CAST and try_to_timestamp: they give NULL for a value they
 -- cannot read instead of stopping the script, and a NULL is then
 -- caught by a quarantine rule.
+--
+-- Why MERGE for the four order tables (sections 6 to 9). An order keeps
+-- changing after it is first seen: it is shipped, then delivered days
+-- later, and its review arrives after the delivery, sometimes weeks
+-- later. Each new extract carries those updates and late records.
+-- Rebuilding the tables would rewrite every row every time; MERGE
+-- matches each row on its key and only touches what changed:
+--   WHEN MATCHED AND a column differs  UPDATE  a new status, date or score
+--   WHEN NOT MATCHED                   INSERT  a new order or a late review
+--   WHEN NOT MATCHED BY SOURCE         DELETE  a row no longer in the
+--                                              extract, or now set aside
+-- An unchanged row matches no clause, so a rerun on the same extract
+-- updates and inserts nothing, and a key can never appear twice. The
+-- columns are compared with <=>, which treats two empty values as
+-- equal. Olist's files are full extracts, so a row missing from the
+-- source has left the data (or moved to the quarantine). Each table is
+-- created once, empty, with the columns of its staging view.
+-- The reference tables (states, locations, customers, sellers,
+-- products, the funnel) are rebuilt: each is read whole from its file.
 --
 -- The answers we built to the three open questions in the data quality
 -- log (the design document states the first; the team confirms all
@@ -252,12 +278,31 @@ FROM typed AS t
 LEFT JOIN sellers_per_order AS s
   ON s.order_id = t.order_id;
 
-CREATE OR REPLACE TABLE olist.analytics.silver_orders
+CREATE TABLE IF NOT EXISTS olist.analytics.silver_orders
 COMMENT 'Silver. One row per order, dates typed, with flags for dates in an impossible order and for orders shared by several sellers.'
 AS
-SELECT * EXCEPT (raw_row, quarantine_reason)
-FROM olist.analytics.stg_orders
-WHERE quarantine_reason IS NULL;
+SELECT * EXCEPT (raw_row, quarantine_reason) FROM olist.analytics.stg_orders WHERE false;
+
+MERGE INTO olist.analytics.silver_orders AS t
+USING (SELECT * EXCEPT (raw_row, quarantine_reason)
+       FROM olist.analytics.stg_orders
+       WHERE quarantine_reason IS NULL) AS s
+ON t.order_id = s.order_id
+WHEN MATCHED AND NOT (
+      t.customer_id <=> s.customer_id AND t.order_status <=> s.order_status AND
+      t.purchase_ts <=> s.purchase_ts AND t.approved_ts <=> s.approved_ts AND
+      t.carrier_ts <=> s.carrier_ts AND t.delivered_ts <=> s.delivered_ts AND
+      t.promised_date <=> s.promised_date AND
+      t.flag_several_sellers <=> s.flag_several_sellers AND
+      t.flag_delivered_without_date <=> s.flag_delivered_without_date AND
+      t.flag_canceled_with_delivery <=> s.flag_canceled_with_delivery AND
+      t.flag_carrier_before_purchase <=> s.flag_carrier_before_purchase AND
+      t.flag_carrier_before_approval <=> s.flag_carrier_before_approval AND
+      t.flag_delivered_before_carrier <=> s.flag_delivered_before_carrier AND
+      t.flag_outside_full_months <=> s.flag_outside_full_months
+    ) THEN UPDATE SET *
+WHEN NOT MATCHED THEN INSERT *
+WHEN NOT MATCHED BY SOURCE THEN DELETE;
 
 -- ------------------------------------------------------------
 -- 7. Order items. Rules 10, 11 and 12.
@@ -294,12 +339,24 @@ SELECT
   END AS quarantine_reason
 FROM typed AS t;
 
-CREATE OR REPLACE TABLE olist.analytics.silver_order_items
+CREATE TABLE IF NOT EXISTS olist.analytics.silver_order_items
 COMMENT 'Silver. One row per item line of an order (order_id + order_item_id), price and freight as decimals.'
 AS
-SELECT * EXCEPT (raw_row, quarantine_reason)
-FROM olist.analytics.stg_order_items
-WHERE quarantine_reason IS NULL;
+SELECT * EXCEPT (raw_row, quarantine_reason) FROM olist.analytics.stg_order_items WHERE false;
+
+MERGE INTO olist.analytics.silver_order_items AS t
+USING (SELECT * EXCEPT (raw_row, quarantine_reason)
+       FROM olist.analytics.stg_order_items
+       WHERE quarantine_reason IS NULL) AS s
+ON t.order_id = s.order_id AND t.order_item_id = s.order_item_id
+WHEN MATCHED AND NOT (
+      t.product_id <=> s.product_id AND t.seller_id <=> s.seller_id AND
+      t.shipping_limit_ts <=> s.shipping_limit_ts AND t.price <=> s.price AND
+      t.freight_value <=> s.freight_value AND
+      t.flag_deadline_after_2018 <=> s.flag_deadline_after_2018
+    ) THEN UPDATE SET *
+WHEN NOT MATCHED THEN INSERT *
+WHEN NOT MATCHED BY SOURCE THEN DELETE;
 
 -- ------------------------------------------------------------
 -- 8. Payments. Rules 14, 15 and 16.
@@ -325,12 +382,23 @@ SELECT
   END AS quarantine_reason
 FROM olist.raw.order_payments AS p;
 
-CREATE OR REPLACE TABLE olist.analytics.silver_order_payments
+CREATE TABLE IF NOT EXISTS olist.analytics.silver_order_payments
 COMMENT 'Silver. One row per payment of an order (order_id + payment_sequential). Sum to one row per order before joining to items.'
 AS
-SELECT * EXCEPT (raw_row, quarantine_reason)
-FROM olist.analytics.stg_order_payments
-WHERE quarantine_reason IS NULL;
+SELECT * EXCEPT (raw_row, quarantine_reason) FROM olist.analytics.stg_order_payments WHERE false;
+
+MERGE INTO olist.analytics.silver_order_payments AS t
+USING (SELECT * EXCEPT (raw_row, quarantine_reason)
+       FROM olist.analytics.stg_order_payments
+       WHERE quarantine_reason IS NULL) AS s
+ON t.order_id = s.order_id AND t.payment_sequential = s.payment_sequential
+WHEN MATCHED AND NOT (
+      t.payment_type <=> s.payment_type AND
+      t.payment_installments <=> s.payment_installments AND
+      t.payment_value <=> s.payment_value
+    ) THEN UPDATE SET *
+WHEN NOT MATCHED THEN INSERT *
+WHEN NOT MATCHED BY SOURCE THEN DELETE;
 
 -- ------------------------------------------------------------
 -- 9. Reviews. Rules 17, 18 and 19.
@@ -360,17 +428,34 @@ SELECT
   END AS quarantine_reason
 FROM olist.raw.order_reviews AS r;
 
-CREATE OR REPLACE TABLE olist.analytics.silver_order_reviews
+CREATE TABLE IF NOT EXISTS olist.analytics.silver_order_reviews
 COMMENT 'Silver. One row per review on one order (review_id + order_id). is_latest_for_order marks the one review per order that score measures use.'
 AS
-SELECT
-  * EXCEPT (raw_row, quarantine_reason),
-  ROW_NUMBER() OVER (
-    PARTITION BY order_id
-    ORDER BY review_answer_ts DESC NULLS LAST, review_creation_date DESC NULLS LAST, review_id DESC
-  ) = 1 AS is_latest_for_order
-FROM olist.analytics.stg_order_reviews
-WHERE quarantine_reason IS NULL;
+SELECT * EXCEPT (raw_row, quarantine_reason), CAST(NULL AS BOOLEAN) AS is_latest_for_order
+FROM olist.analytics.stg_order_reviews WHERE false;
+
+MERGE INTO olist.analytics.silver_order_reviews AS t
+USING (SELECT
+         * EXCEPT (raw_row, quarantine_reason),
+         -- a late review can take over as the latest: the old latest
+         -- row is then updated to false, the new one inserted as true
+         ROW_NUMBER() OVER (
+           PARTITION BY order_id
+           ORDER BY review_answer_ts DESC NULLS LAST, review_creation_date DESC NULLS LAST, review_id DESC
+         ) = 1 AS is_latest_for_order
+       FROM olist.analytics.stg_order_reviews
+       WHERE quarantine_reason IS NULL) AS s
+ON t.review_id = s.review_id AND t.order_id = s.order_id
+WHEN MATCHED AND NOT (
+      t.review_score <=> s.review_score AND
+      t.review_comment_title <=> s.review_comment_title AND
+      t.review_comment_message <=> s.review_comment_message AND
+      t.review_creation_date <=> s.review_creation_date AND
+      t.review_answer_ts <=> s.review_answer_ts AND
+      t.is_latest_for_order <=> s.is_latest_for_order
+    ) THEN UPDATE SET *
+WHEN NOT MATCHED THEN INSERT *
+WHEN NOT MATCHED BY SOURCE THEN DELETE;
 
 -- ------------------------------------------------------------
 -- 10. Marketing funnel. Rules 28, 29 and 30.

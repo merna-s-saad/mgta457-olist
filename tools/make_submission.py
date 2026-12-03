@@ -2,13 +2,14 @@
 
     python3 tools/make_submission.py
 
-Writes ../olist_submission/ (the three Office files, the three dashboard files, the SQL,
+Writes ../olist_submission/ (the four Office files, the three dashboard files, the SQL,
 the Genie spec and the job and alert settings, and a short README.txt) and
 ../olist_submission.zip, then checks that every copy is byte-identical to the
 repository's file. Rebuild the Office files first (see README.md); the folder is
 replaced on every run.
 
-AI use: drafted with Claude (Anthropic), 2026-11-26 (see docs/ai_usage.md).
+AI use: drafted with Claude (Anthropic), 2026-11-26 (see docs/ai_usage.md). Revised with Claude,
+2026-12-02: the contribution log and the new SQL files.
 """
 import hashlib
 import os
@@ -23,6 +24,7 @@ files = {
     "olist_design_document.docx": "deliverables/olist_design_document.docx",
     "olist_final_documentation.docx": "deliverables/olist_final_documentation.docx",
     "olist_presentation.pptx": "deliverables/olist_presentation.pptx",
+    "olist_contribution_log.docx": "deliverables/olist_contribution_log.docx",
 }
 for f in sorted(os.listdir(os.path.join(REPO, "dashboards"))):
     if f.endswith(".lvdash.json"):
@@ -38,12 +40,16 @@ readme = """Olist delivery promise - MGTA 457 team project (AJ, Ruby, Merna)
 
 What is here
   olist_design_document.docx      Dashboard design document (5 pages, sketches, user flow)
-  olist_final_documentation.docx  Final documentation: overview, lineage, metric and data
-                                  dictionaries, data quality log, AI usage log
-  olist_presentation.pptx         The talk: 13 slides, about 14.75 minutes, speaker notes on every slide
+  olist_final_documentation.docx  Final documentation: overview, rubric check, lineage, MERGE replay,
+                                  metric and data dictionaries, data quality log, AI usage log
+  olist_presentation.pptx         The talk: 13 slides, about 14.75 minutes plus a live demo of about 4,
+                                  speaker notes on every slide
+  olist_contribution_log.docx     One page: who built and who reviewed each component
   dashboards/                     The three Databricks AI/BI dashboards (.lvdash.json); import them
                                   under Dashboards > Import dashboard from file
-  sql/                            The SQL workflow, run in order 00 to 07 (08 and 09 are read-only)
+  sql/                            The SQL workflow, run in order 00 to 07 (08 and 09 are read-only;
+                                  10 replays a later extract through the MERGE; 11 labels the bad
+                                  reviews with Databricks AI Functions)
   genie_and_jobs/                 The Genie space spec, the weekly rebuild job and the alert
 
 Everything is built in Databricks (catalog olist). The full repository, with the scripts that

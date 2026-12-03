@@ -37,6 +37,7 @@ Every rate that a dashboard filter must recalculate is a measure in the metric v
 | Score, kept and broken | Average score of judged orders that kept / broke their promise | measures `avg_score_kept`, `avg_score_broken` | 4.29 / 2.18 |
 | Low reviews with text | Judged orders whose latest review gives 1 or 2 stars and has a title or comment | measure `low_reviews_with_text` | 10,035 |
 | Says late or missing, kept and broken | Of those, the share whose title or comment says the parcel was late, slow or missing, by the word list below; kept / broken promises | measures `share_low_reviews_late_or_missing_kept`, `share_low_reviews_late_or_missing_broken` (and `share_low_reviews_late_or_missing` for any grouping) | 19.1% / 66.4% |
+| Review topic, read by AI | The same 10,035 reviews, each put by `ai_classify` in one of three topics: late or missing delivery; damaged, defective or wrong product; other complaint. Share of each topic among the reviews of kept / broken promises | `review_topics.topic`; `review_topic_share.share` (`sql/11_review_topics.sql`) | late or missing: 33.5% / 86.0%; product: 57.9% / 4.2% |
 
 **The word list.** The reviews are in Portuguese. `fact_orders.review_says_late_or_missing` is true when the latest review's title or comment, in lower case, contains: *atras* (atraso, atrasado: late), *demor* (demora, demorou: slow), *não* followed by *receb*, *cheg* or *entreg*, with at most one short word between (não recebi, não chegou, não foi entregue), *nunca chegou* or *nunca recebi*, *extravi* (extraviado: lost in transit), or a passed deadline (*fora do prazo*, *passou do prazo*, *prazo venceu* and similar). *Prazo* alone is left out, because *dentro do prazo* means on time; we also dropped *aguardando*, *esperando* and *até agora* after reading samples of their matches, because many were about something else, such as a refund, an exchange or an installation. We then read two fresh random samples (`08_robustness.sql`, query 3). Of 100 flagged reviews, 95 complain of a late, slow or missing parcel (70 of 72 on broken promises, 25 of 28 on kept ones). Of 30 unflagged reviews of broken promises, 18 are delivery complaints in other words, so the share for broken promises is a floor. A kept promise can still draw such a review when part of an order never came, or the delivery felt slow although it met the date.
 
@@ -50,6 +51,18 @@ Every rate that a dashboard filter must recalculate is a measure in the metric v
 | Lasting-fix test | The route's rate outside busy months, minus that rate's own margin (`margin_other`), is above the national rate there (6.4%) | `gold_routes.needs_lasting_fix` | |
 | Busy-season test | The route's excess in busy months (against the national busy-month rate) is larger than in the other months (against the national rate there) | `gold_routes.needs_busy_season_plan` | |
 | Fix type | No fix needed when the route has no excess, even if a test passes on its own (RJ > RJ passes the lasting-fix test this way, and 172 routes the busy-season test, SP > MG among them). A route with excess but fewer than 100 orders is Watch, because one order moves its rate by a point or more. Otherwise: Both, Lasting fix or Busy-season plan by the two tests, or Watch when it meets neither | `gold_routes.fix_type` | 152 routes with excess: 5 Both, 10 Lasting fix, 12 Busy-season plan, 125 Watch. SP > RJ: Both |
+
+## Item performance and the days-later parameter (Dashboard 2)
+
+| Metric | Definition | Where | Value |
+| --- | --- | --- | --- |
+| Category of an order | The English category of the order's first item line, so an order counts once, in one category (as on the category filters) | `fact_orders.category` | 75 categories with judged orders |
+| Category rate, margin, review scores | The metric view's broken-promise rate, margin and kept / broken average review for each category | `category_view` | bed bath table 8.9% (plus or minus 0.6), 4.15 / 2.20 |
+| Category excess | A category's broken promises minus its judged orders x the national rate (8.6%), as for routes | `category_view.excess_broken` | health beauty: 72 |
+| Stars lost | Average review of kept promises minus that of broken ones, in the category | `category_view.stars_lost` | 1.86 to 2.31 in the 15 largest |
+| Above the national rate | The category's rate minus its margin is still above the national rate (the blue bars) | `category_view.vs_national` | health beauty, watches gifts, baby |
+| 15 largest categories | The categories ranked by judged orders; the item charts keep the first 15, a filter set in their dataset and hidden from readers | `category_view.orders_rank` | 78.9% of judged orders |
+| Rate with a promise N days later | Judged orders delivered more than N days after the promised day, or never, / judged orders, by customer region and for all regions; N from 0 to 10, chosen on the dashboard with the "Days added" parameter. N = 0 gives the broken-promise rate and N = 3 the measure `broken_rate_if_3_days_later`, which the last statement of `07_dashboard_views.sql` checks | `promise_shift` | N = 3: 6.6% nationally, 12.9% in the Northeast |
 
 ## State and funnel measures (Dashboard 3)
 
@@ -89,7 +102,7 @@ Region and state say where the problem is; they never rank a seller. Northeast c
 
 ## Known weaknesses
 
-- Every link between promises and reviews is a correlation. The review text makes it more direct, but the word list reads words, not meaning: 5 of the 100 flagged reviews we read were about something else, and it misses complaints worded otherwise.
+- Every link between promises and reviews is a correlation. The review text makes it more direct, but the word list reads words, not meaning: 5 of the 100 flagged reviews we read were about something else, and it misses complaints worded otherwise. The AI topics read meaning but are estimates: on the samples we read they found 94 and 16 delivery complaints where we found 95 and 18, two runs on the same 100 reviews gave 93 and 94, and Databricks may change the model behind `ai_classify`.
 - We found the busy-month rule by looking at the same data, so it must be judged again on new months; November 2017 passes it by only 15 broken promises.
 - The busy-season test has no margin of error, and 152 routes are tested at once, so some labels on smaller routes may be chance. The 100-order floor limits this.
 - The last days of August hold mostly orders that had already arrived, so the end of the window looks better than it was (see the sensitivity table).

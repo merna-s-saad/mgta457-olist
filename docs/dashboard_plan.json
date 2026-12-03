@@ -28,13 +28,13 @@
         {"kind": "filter", "title": "Customer region", "x": 4, "y": 1, "w": 2, "h": 1},
         {"kind": "table", "title": "Routes to fix first: rate, margin, excess, fix type, first step", "x": 0, "y": 2, "w": 6, "h": 8},
         {"kind": "line", "title": "Broken-promise rate by month and area", "x": 0, "y": 10, "w": 3, "h": 6},
-        {"kind": "bar", "title": "Now vs a promise 3 days later, by region", "x": 3, "y": 10, "w": 3, "h": 6},
+        {"kind": "bar", "title": "Now vs a later promise, by region", "x": 3, "y": 10, "w": 3, "h": 6},
         {"kind": "bar", "title": "Where the days go: purchase to carrier, carrier to customer", "x": 0, "y": 16, "w": 6, "h": 6}
       ]
     },
     {
       "dashboard": 2,
-      "heading": "Dashboard 2, page 2: Can we trust it",
+      "heading": "Dashboard 2, page 3: Can we trust it",
       "file": "sketch_2_trust_page.png",
       "layout": [
         {"kind": "text", "title": "Can we trust it", "x": 0, "y": 0, "w": 6, "h": 1},
@@ -76,7 +76,7 @@
                  {"title": "Funnel shares, same page", "question": "Is our funnel recruiting there? Then plan a pilot."}],
        "arrows": ["picks a state"]},
       {"reader": "Anyone",
-       "boxes": [{"title": "Dashboard 2: Can we trust it", "question": "Page 2. Did every check pass? What was set aside?"}],
+       "boxes": [{"title": "Dashboard 2: Can we trust it", "question": "Page 3. Did every check pass? What was set aside?"}],
        "arrows": []}
     ]
   }
