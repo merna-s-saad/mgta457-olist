@@ -115,9 +115,9 @@ For the live demo on 2026-12-03 we open three copies of these dashboards in the 
 
 | Demo dashboard | What differs from the original | Link |
 | --- | --- | --- |
-| Olist 1 - What broken promises cost (Merna edit) | Carries the three views the rubric names, with the rubric's words in the chart titles: "Trend Line:", "Item Performance:" and "Customer Insights:". Pastel colours | TODO: paste URL |
-| Olist 2 - Where promises break (Merna edit) | A recoloured copy of the original, same pages and charts | TODO: paste URL |
-| Olist 3 - Where local sellers would help (Merna edit) | A recoloured copy of the original, same charts | TODO: paste URL |
+| Olist 1 - What broken promises cost (Merna edit) | Carries the three views the rubric names, with the rubric's words in the chart titles: "Trend Line:", "Item Performance:" and "Customer Insights:". Pastel colours | [open](https://dbc-958dee0f-3eb8.cloud.databricks.com/dashboardsv3/01f1ebb303b61f57b2dfab909175da7b/published?o=7474659884819720) |
+| Olist 2 - Where promises break (Merna edit) | A recoloured copy of the original, same pages and charts | [open](https://dbc-958dee0f-3eb8.cloud.databricks.com/dashboardsv3/01f1eeaefa051b4abcf1d4b40e705cbc/published?o=7474659884819720) |
+| Olist 3 - Where local sellers would help (Merna edit) | A recoloured copy of the original, same charts | [open](https://dbc-958dee0f-3eb8.cloud.databricks.com/dashboardsv3/01f1eeb0bb4518e7a69463b98a0ba5c3/published?o=7474659884819720) |
 
 The "(Merna edit)" titles and colours (kept `#7FB8B0`, broken `#E8907E`, others `#A8C5A0`, `#E6D3A3`, `#9DB4CF`) were set in the Databricks dashboard editor and live only in Databricks. The `dashboards/*.lvdash.json` files and `dashboards/build_dashboards.py` build the originals above, not the copies, so running `tools/deploy_dashboards.py` does not touch the copies.
 
