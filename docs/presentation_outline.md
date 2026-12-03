@@ -58,7 +58,7 @@ Total: 14.75 minutes. AJ 5.25, Ruby 5.0, Merna 4.5.
 
 ## 10. A pipeline Olist could run every week
 
-**Ruby, 1.25 min.** This is a pipeline Olist could run every week. The star schema is declared, not just described: Unity Catalog holds nine primary and fifteen foreign keys, and because Databricks does not enforce them, our checks test them on every build. One job rebuilds everything from Silver to the dashboard views every Monday morning, then refreshes the three dashboards. Because Silver and Gold use MERGE, we replayed a later extract: the tables caught up with 6,532 new orders and 9,000 reviews, and when we ran the job twice, the second run changed no row. The checks end in a gate: if any of the 25 fails, the job stops before the refresh and emails us. And an alert watches Sao Paulo to Rio every Monday; today it reads 0.87 times the national rate.
+**Ruby, 1.25 min.** This is a pipeline Olist could run every week. The star schema is declared, not just described: Unity Catalog holds nine primary and fifteen foreign keys, and because Databricks does not enforce them, our checks test them on every build. One job rebuilds everything from Silver to the dashboard views every Monday morning, then refreshes the three dashboards. Because Silver and Gold use MERGE, we replayed a later extract: the tables caught up with 6,532 new orders and 9,000 reviews, and when we ran the job twice, the second run changed no row. The checks end in a gate: if any of the 26 fails, the job stops before the refresh and emails us. And an alert watches Sao Paulo to Rio every Monday; today it reads 0.87 times the national rate.
 
 ## 11. Ask Olist: plain-English questions, tested answers
 
