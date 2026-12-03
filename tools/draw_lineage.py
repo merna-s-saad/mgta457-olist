@@ -5,7 +5,7 @@ Row counts are those of the build of 2026-11-24; update them here if the data ch
 
 AI use: drafted with Claude (Anthropic), 2026-11-24, from the Chord project's script (see docs/ai_usage.md).
 Revised with Claude, 2026-11-26: the Genie space and the alert.
-Revised with Claude, 2026-12-02: MERGE, the item and days-later views, the AI review topics, 25 checks.
+Revised with Claude, 2026-12-02: MERGE, the item and days-later views, the AI review topics, 25 checks; 26 checks after Merna's schema drift check.
 """
 import os
 from PIL import Image, ImageDraw, ImageFont

@@ -12,7 +12,7 @@
 // rebuild job) and the comparisons on slides 5 and 7. Revised with Claude, 2026-11-26: what the
 // reviews say on slide 5, the weekly job and the alert on slide 10, and the Genie space on slide 11.
 // Revised with Claude, 2026-12-02: MERGE (slides 3 and 10), the AI reading of the reviews (slide 5),
-// item performance and the days-later drop-down (slide 7), 25 checks and 59 numbers (slide 9), the live demo (11).
+// item performance and the days-later drop-down (slide 7), 26 checks and 59 numbers (slide 9), the live demo (11).
 const fs = require("fs");
 const path = require("path");
 const pptxgen = require("pptxgenjs");
@@ -125,7 +125,7 @@ s.addText("A promise is broken when the order was not delivered by the end of th
 pres.addSection({ title: "How we built it" });
 s = content(3, "How we built it");
 shot(s, "lineage.png", 0.6, 1.4, 12.1, 4.6, "Lineage map");
-s.addText("31 cleaning rules  ·  MERGE, not rebuild  ·  2 facts, 4 dimensions  ·  a metric view for the rates  ·  25 checks  ·  dashboards calculate nothing",
+s.addText("31 cleaning rules  ·  MERGE, not rebuild  ·  2 facts, 4 dimensions  ·  a metric view for the rates  ·  26 checks  ·  dashboards calculate nothing",
   { x: 0.6, y: 6.25, w: 12.1, h: 0.5, fontSize: 15, color: C.accent5, bold: true, margin: 0, align: "center", isTextBox: true, objectName: "Pipeline summary" });
 
 // ---------------------------------------------------------------- 4 traps
@@ -190,7 +190,7 @@ points(s, [
 pres.addSection({ title: "Can we trust it" });
 s = content(9, "Can we trust it");
 shot(s, "dash_2_trust_checks.png", 0.6, 1.35, 7.6, 5.4, "Pipeline checks screenshot");
-stat(s, 8.6, 1.5, 4.1, "25 / 25", "pipeline checks pass", "Checks", "00A972");
+stat(s, 8.6, 1.5, 4.1, "26 / 26", "pipeline checks pass", "Checks", "00A972");
 stat(s, 8.6, 3.2, 4.1, "3 rows", "of 415,201 order, item, payment and review rows set aside (0.001%)", "Quarantine");
 stat(s, 8.6, 4.9, 4.1, "59 / 59", "design-document results recomputed from Gold match", "Doc numbers", "00A972");
 
@@ -202,7 +202,7 @@ points(s, [
   "9 primary and 15 foreign keys declared in Unity Catalog; our checks test them on every build",
   "Every Monday at 6:00 one job rebuilds Silver to the dashboard views, then refreshes the dashboards",
   "MERGE, not rebuild: a replayed extract inserted 6,532 orders and 9,000 reviews; run twice, the job changed 0 rows",
-  "A gate stops the job before the refresh if any of the 25 checks fails, and emails us",
+  "A gate stops the job before the refresh if any of the 26 checks fails, and emails us",
   "An alert checks Sao Paulo to Rio every Monday: it would have fired Nov 2017 to Mar 2018; today 0.87",
 ], 5.3, 3.5, 7.4, 3.3, 15);
 

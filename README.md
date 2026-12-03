@@ -1,6 +1,6 @@
 # MGTA 457 team project: Olist marketplace
 
-**Status, 2026-12-02: ready to submit, checked against the course rubric.** The 13 source files were checked against Kaggle and IBGE (every SHA-256 hash matches) and are loaded in `olist.raw`. Silver, Gold, the metric view and the checks are built in `olist.analytics`: all 25 pipeline checks pass, and all 59 results printed in the design document come back exactly from Gold. The three dashboards are published, and the design document, final documentation, presentation and contribution log are in `deliverables/`. An audit on 2026-11-24 rechecked everything; extras followed on 2026-11-26; and on 2026-12-02 the project was matched line by line against the rubric (see "Rubric pass, 2026-12-02" and [docs/rubric_check.md](docs/rubric_check.md)).
+**Status, 2026-12-02: ready to submit, checked against the course rubric.** The 13 source files were checked against Kaggle and IBGE (every SHA-256 hash matches) and are loaded in `olist.raw`. Silver, Gold, the metric view and the checks are built in `olist.analytics`: all 26 pipeline checks pass, and all 59 results printed in the design document come back exactly from Gold. The three dashboards are published, and the design document, final documentation, presentation and contribution log are in `deliverables/`. An audit on 2026-11-24 rechecked everything; extras followed on 2026-11-26; and on 2026-12-02 the project was matched line by line against the rubric (see "Rubric pass, 2026-12-02" and [docs/rubric_check.md](docs/rubric_check.md)).
 
 ## What we submit
 
@@ -136,7 +136,7 @@ Four changes followed the audit. None moved a number: all 24 checks of the time 
 
 ## Rubric pass, 2026-12-02
 
-The project was matched line by line against the course rubric; [docs/rubric_check.md](docs/rubric_check.md) maps every line to the place it is met. What this added, with all 25 checks passing and all 59 design-document numbers matching:
+The project was matched line by line against the course rubric; [docs/rubric_check.md](docs/rubric_check.md) maps every line to the place it is met. What this added, with all 26 checks passing and all 59 design-document numbers matching:
 
 - **MERGE.** The four Silver order tables and the two fact tables are kept up to date with MERGE instead of being rebuilt: a changed row is updated, a new or late one inserted, a vanished one deleted, and an unchanged one left alone. Rebuilt from empty they reproduce every row of the earlier build. `tools/replay_merge.py` replays a later extract: taken back to August 1, 2018, the tables catch up through MERGE alone (6,532 orders and 9,000 reviews inserted, 2,494 of them late; 2,023 orders updated), end equal to the full build row for row, and a second run changes 0 rows. Check 25 tests that equality on every build, and two runs of the job in a row left every table unchanged.
 - **Item performance.** A new page on Dashboard 2 ranks the product categories: the 15 largest break between 7.3% and 10.3% of their promises and a broken promise costs about two stars in each, so the product does not explain broken promises.

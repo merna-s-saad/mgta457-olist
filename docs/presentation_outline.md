@@ -54,7 +54,7 @@ Total: 14.75 minutes. AJ 5.25, Ruby 5.0, Merna 4.5.
 
 ## 9. Can we trust it? Every check is on the dashboard
 
-**Ruby, 1.25 min.** Dashboard 2's last page is Can we trust it. Twenty-five pipeline checks run on every build: every order, item, payment and review row lands in Silver or in quarantine, every key holds, no join inflates money, the stored rates agree with the metric view, the days are the days written in the files, and the merged tables equal a full rebuild. All pass. Only 3 of 415 thousand order, item, payment and review rows were set aside. A view recomputes all 59 results printed in our design document from Gold, and all match. The same page shows the fairness check: Northeast customers get worse service, 15.6 against 7.8 percent, and we show that gap with its margin instead of hiding it.
+**Ruby, 1.25 min.** Dashboard 2's last page is Can we trust it. Twenty-six pipeline checks run on every build: every order, item, payment and review row lands in Silver or in quarantine, every key holds, no join inflates money, the stored rates agree with the metric view, the days are the days written in the files, and the merged tables equal a full rebuild. All pass. Only 3 of 415 thousand order, item, payment and review rows were set aside. A view recomputes all 59 results printed in our design document from Gold, and all match. The same page shows the fairness check: Northeast customers get worse service, 15.6 against 7.8 percent, and we show that gap with its margin instead of hiding it.
 
 ## 10. A pipeline Olist could run every week
 

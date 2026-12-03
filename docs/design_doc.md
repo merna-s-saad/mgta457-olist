@@ -2,7 +2,7 @@
 
 MGTA 457 Business Intelligence Systems, Fall 2026. Team: AJ, Ruby, Merna.
 
-Version of 2026-12-02. Everything below is built in Databricks, and all 25 pipeline checks pass. The data facts come from our profiling script; every result is recomputed from our Gold tables by the view `design_doc_numbers`.
+Version of 2026-12-02. Everything below is built in Databricks, and all 26 pipeline checks pass. The data facts come from our profiling script; every result is recomputed from our Gold tables by the view `design_doc_numbers`.
 
 ## The question
 
