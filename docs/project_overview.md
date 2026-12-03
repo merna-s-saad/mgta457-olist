@@ -51,7 +51,7 @@ Its second page, **Item performance**, asks whether some products break more pro
 
 ![Dashboard 2, page 2: item performance](img/dash_2_items.png "width=6.3")
 
-Its third page, **Can we trust it**, shows all 25 pipeline checks, what each Silver rule did, the rows set aside, why the analysis stops in August 2018, and the fairness check by region.
+Its third page, **Can we trust it**, shows all 26 pipeline checks, what each Silver rule did, the rows set aside, why the analysis stops in August 2018, and the fairness check by region.
 
 ![Dashboard 2, page 3: Can we trust it](img/dash_2_trust_checks.png "width=6.3")
 
@@ -94,7 +94,7 @@ The dashboards are connected live: each widget sends its query to the SQL wareho
 
 ## Result of the last build
 
-All 25 pipeline checks pass. 3 of 415,201 order, item, payment and review rows were set aside (0.001%), plus 27 location points outside Brazil. All 59 results printed in the design document are recomputed from Gold by `design_doc_numbers` and match. The Gold tables declare 9 primary and 15 foreign keys, and every foreign key finds its row (check 14). An audit on 2026-11-24 rebuilt every order from the source files independently and found the same numbers; the metric dictionary shows how the answer holds up under other definitions. On 2026-11-26 the Genie space answered all 11 of its benchmark questions correctly on its latest run, and the alert, made to evaluate on the spot, read OK on its real rule, triggered on a lowered one, and read OK on a route with no orders. On 2026-12-02 the six merged tables, rebuilt from empty, reproduced every row of the earlier build; the MERGE replay passed (see its section); and the job ran twice in a row, the second time changing no row.
+All 26 pipeline checks pass. 3 of 415,201 order, item, payment and review rows were set aside (0.001%), plus 27 location points outside Brazil. All 59 results printed in the design document are recomputed from Gold by `design_doc_numbers` and match. The Gold tables declare 9 primary and 15 foreign keys, and every foreign key finds its row (check 14). An audit on 2026-11-24 rebuilt every order from the source files independently and found the same numbers; the metric dictionary shows how the answer holds up under other definitions. On 2026-11-26 the Genie space answered all 11 of its benchmark questions correctly on its latest run, and the alert, made to evaluate on the spot, read OK on its real rule, triggered on a lowered one, and read OK on a route with no orders. On 2026-12-02 the six merged tables, rebuilt from empty, reproduced every row of the earlier build; the MERGE replay passed (see its section); and the job ran twice in a row, the second time changing no row.
 
 ## The rest of this document
 

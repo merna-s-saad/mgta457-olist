@@ -28,9 +28,10 @@ Each line of the course rubric, at its top level, and where the project meets it
 | The rubric asks | Where |
 | --- | --- |
 | Connects to Databricks | Three AI/BI dashboards on the SQL warehouse, reading the metric view and the views of `07_dashboard_views.sql` |
-| Trend line | Dashboard 2, "Broken-promise rate by month and area" (also "Deliveries recorded per month" on the trust page) |
-| Item performance | Dashboard 2, page "Item performance": rate, margin, excess and review cost by product category |
-| Customer insights | Dashboard 1 (what broken promises do to reviews, and what the reviews say) and Dashboard 3 (states, demand per resident, local sellers) |
+| Demo dashboards | The live demo uses the three "(Merna edit)" copies of the dashboards, in the same workspace; their names and links are in the README, "Demo dashboards". The three views below are shown together on "Olist 1 - What broken promises cost (Merna edit)", with the rubric's words in the chart titles. Those titles and the copies' colours were set in the Databricks editor, not in `dashboards/*.lvdash.json`, which build the originals |
+| Trend line | Dashboard 1 (Merna edit), "Trend Line:" (broken rate by month). In the originals: Dashboard 2, "Broken-promise rate by month and area" (also "Deliveries recorded per month" on the trust page) |
+| Item performance | Dashboard 1 (Merna edit), "Item Performance:" (broken rate by category). In the originals: Dashboard 2, page "Item performance": rate, margin, excess and review cost by product category |
+| Customer insights | Dashboard 1 (Merna edit), "Customer Insights:" (score by days before or after the promised day). In the originals: Dashboard 1 (what broken promises do to reviews, and what the reviews say) and Dashboard 3 (states, demand per resident, local sellers) |
 | Figures match the Gold tables | `design_doc_numbers`: all 59 printed results recomputed from Gold; checks 19 and 22 tie the metric view to Gold; `07_dashboard_views.sql` stops the job if the days-later view disagrees with the metric view |
 | Live connection, when live beats an extract, a fallback | Live: every widget queries the warehouse; see "Live data, an extract, and the demo-day fallback" in the project overview. Fallback: `tools/save_fallback.py` saves every widget's data and the screenshots to `../olist_fallback/index.html` |
 
